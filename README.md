@@ -1,6 +1,6 @@
 # Herdr + Nyan
 
-A [Herdr](https://herdr.dev) layout where every agent is a Nyan Cat. A working agent's cat flies; an idle one just breathes.
+A [Herdr](https://herdr.dev) layout where every agent is a Nyan Cat. A working agent's cat flies across the sky, in through an orange portal and out of a blue one. An idle one just breathes. One that needs you makes sure you notice.
 
 ![Herdr + Nyan](preview.png)
 
@@ -25,9 +25,22 @@ Then press `ctrl-shift-l` until "Herdr + Nyan" shows.
 
 ## Use
 
-- Click a cat to jump to its agent. Drag it to move it.
-- Right-click a cat: roll a random cat, fly for 5 seconds, or pick one of 34.
-- Right-click the empty sky: where it sits, how tall it is, and which sky shows.
+- Click a cat to jump to its agent. Drag it to move it; a flying cat carries on from where you drop it.
+- Right-click a cat: roll a random cat, fly for 5 seconds, set its speed (Random, or 60 to 150 in tens), or pick one of 34.
+- Right-click the empty sky: where it sits, how tall it is, which sky shows, whether cats move (Off, On, Portals), and what a cat does when its agent needs you.
+
+### When a cat needs you
+
+Pick one in the sky's menu. The agent's row in the sidebar also gets a pulsing red outline.
+
+| Choice | What you see |
+|---|---|
+| Bubble | the cat hops, with a "Needs you!" bubble |
+| Glow | the cat hops inside pulsing red rings, with a big `!` |
+| Spin | the cat spins beside its bubble |
+| Alarm | the whole sky pulses red, with a bar that names the agent and takes you there |
+
+![Bubble, Glow, Spin and Alarm](alerts.png)
 
 ## Themes
 
@@ -48,6 +61,8 @@ Top: `tokyo-night`, `nyan-sunset`. Bottom: `one-dark-night`, `one-dark-dusk`.
 
 - Made on Herdr 0.1.21. `mods/nyan-side` is a copy of Herdr's own sidebar (`sheet-side`) from that version, so it does not get Herdr's sidebar updates.
 - Like the sidebar it copies, it runs `git` (read-only: repo, branch, ahead/behind) and Herdr's own command line. The cat sky runs no programs. Neither makes web requests of its own.
+- Flying cats cost some CPU. With two flying, Herdr used roughly 30 to 45% of one core on the 8-core PC it was made on, against about 14% with cats that stay put. Choose Cats move: Off to save it.
+- The portals are our own drawing, in the style of the Portal games. Portal belongs to Valve.
 - The cat pictures are first frames of the GIFs on nyan.cat. Nyan Cat belongs to its creator, Chris Torres. This is an unofficial fan layout.
 
 [`RECIPE.md`](RECIPE.md) is the brief for building it from scratch.

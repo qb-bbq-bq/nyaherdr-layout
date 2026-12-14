@@ -1,10 +1,10 @@
 # Herdr + Nyan
 
-Herdr's default window with a night sky in it. The spaces and agents lists sit on pixel-art skies, and a strip of sky under the terminal holds one Nyan Cat for each agent in the shown space. A working agent's cat flies with a waving trail; an idle agent's cat breathes slowly. The same cat marks that agent's row in the sidebar.
+Herdr's default window with a night sky in it. The spaces and agents lists sit on pixel-art skies, and a strip of sky under the terminal holds one Nyan Cat for each agent in the shown space. A working agent's cat flies across it with a waving trail, into an orange portal on the right and out of a blue one on the left. An idle agent's cat breathes slowly where it is, and one whose agent needs you hops, glows, spins or turns the whole sky red. The same cat marks that agent's row in the sidebar.
 
 ![Herdr + Nyan](preview.png)
 
-(The text in the picture is masked with grey bars; the real window shows text there. It is shown with the `tokyo-night` theme.)
+(The text in the picture is masked with grey bars; the real window shows text there. It is shown with the `nyan-sunset` theme.)
 
 ## What you see
 
@@ -22,19 +22,26 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 
 | Agent status | Cat in the sky | Row in the sidebar |
 |---|---|---|
-| working | bobs 5px every 420ms, with a trail that waves in four pieces and fades away from the cat | cat bobs, spinner |
-| blocked | breathes: 2px every 2600ms, with a `!` in the `blocked` colour | "Needs you" badge (`!` when sorted by priority) |
-| done | breathes, with a `✓` in the `done` colour | filled dot |
+| working | crosses the sky to the right at 60 to 150px a second, bobbing 5px every 420ms, with a trail that waves in four pieces and fades away from the cat; comes back in on the left | cat bobs, spinner |
+| blocked | one of four alerts, below | solid `blocked` badge "Needs you" (`!` when sorted by priority) and a 2px outline pulsing every 2000ms |
+| done | breathes (2px every 2600ms), with a `✓` in the `done` colour | filled dot |
 | idle | breathes, no mark | hollow dot |
 
+- **Alerts for a blocked agent** (`nyan.alert`):
+  - *Bubble* (the default): hops 13px every 700ms with a white 84x23 bubble, "Needs you!" in `#c01f2e`. The bubble goes under the cat near the top of the sky.
+  - *Glow*: the same hop inside two pulsing rings, with a 9x38 pixel `!`.
+  - *Spin*: one turn every 960ms in 12 angles, no hop, bubble beside it.
+  - *Alarm*: the whole sky pulses in `blocked`, with a bar "<agent> needs you" and "Go"; with several, "2 agents need you", and it goes to the first.
+- **Crossing:** a cat starts from where it is and stops where it is. If a sitting cat is there, it takes the nearest free place. Its speed is random at take-off, in tens, unless its menu set one.
+- **Portals:** 27px wide, at the cat's height, 16px inside each edge. Each opens as the cat comes, swirls while cat and trail go through, and closes. Nothing shows between crossings.
 - **Which cat:** a hash of the agent's address picks one of 34, so an agent keeps its cat. A rolled or picked cat overrides it.
 - **Where:** each agent starts in its own 124x40 cell. A cat placed by hand is kept as a share of the sky, so it holds when the sky is resized.
 - **Click a cat:** focuses its agent. **Click a row:** focuses its pane.
-- **Drag a cat:** moves it. Dropped on another cat, it moves to the nearest free place.
-- **Right-click a cat:** "Roll a random cat" (never one another agent shows, while any is free), "Fly for 5 seconds", or "Pick a cat" from a grid.
-- **Right-click the empty sky:** Position (eight small window icons), Height (Small 90, Medium 140, Large 220), Sky (Off, Stars, Nyan blue). This menu stays open so you can try things.
+- **Drag a cat:** moves it; a flying one flies on from there. Dropped on another cat, it moves to the nearest free place.
+- **Right-click a cat:** "Roll a random cat" (never one another agent shows, while any is free), "Fly for 5 seconds", Speed (Random, −, +), or "Pick a cat" from a grid. Random rolls a speed at once and leaves later flights random; − and + go by 10 and are kept.
+- **Right-click the empty sky:** Position (eight small window icons), Height (Small 90, Medium 140, Large 220), Sky (Off, Stars, Nyan blue), Cats move (Off, On, Portals), When a cat needs you (Bubble, Glow, Spin, Alarm). This menu stays open so you can try things.
 - **Trails:** six stripes of 3px in the cat's own colours. `star`, `fiesta`, `dub` and `pirate` use a picture. `balloon` and `sad` have none.
-- **Moves:** bob, breathe, trail, twinkle and the sidebar spinner. All are Herdr's native loops; no timer draws frames.
+- **Moves:** all native. Bob, hop, breathe, trail, twinkle and pulses are `.loop()`; the crossing, the portals and the spin are `.frames()`. No timer draws frames.
 
 ## Built from
 
@@ -66,18 +73,21 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
   ```
 
 - **`mods/nyan`**, the cat sky. `props.at` is the block's own place. The same mod opens as its own popups with `props.menu`: an agent's address for the cat menu, `"sky"` for the sky menu. `cats.js` is the table of cats: size, page colour, trail.
-- **`mods/nyan-side`**, a clone of the shipped `sheet-side`. Changed: `row()` in `agents.js`, its own `cats.js`, and two `openOverlay` calls that name the mod.
+- **`mods/nyan-side`**, a clone of the shipped `sheet-side`. Changed: `row()` and the blocked badge in `mark()` in `agents.js`, its own `cats.js`, and two `openOverlay` calls that name the mod.
 - **Shipped mods used:** `sheet-tabs`, `sheet-pane`, `files`, `changes`, and icons from `workspace-chrome`.
 - **`herdr` functions in the sky:** `agents`, `spaces`, `layout`, `props`, `run`, `shared`, `setShared`, `settings`, `theme`, `openOverlay`, `closeOverlay`.
 - **Commands in the sky:** `agent.focus`, `layout.show`, `layout.hide`, `layout.resize`, `layout.set`.
-- **Saved state:** shared `nyan.cats` (per agent: cat, x, y) and `nyan.fly` (per agent: flies until).
+- **Saved state:** shared `nyan.cats` (per agent: cat, x, y, speed, auto), `nyan.fly` (per agent: flies until), `nyan.still`, `nyan.portals` and `nyan.alert`.
 - **Programs:** the sky runs none. The sidebar, as in `sheet-side`, runs `git rev-parse`, `git symbolic-ref` and `git rev-list`, and Herdr's command line (`hc`) for machines, spaces and pinning.
 - **Themes, optional:** `tokyo-night`, `nyan-sunset`, `one-dark-night` and `one-dark-dusk`, in `themes/`. The two One Dark ones keep Atom One Dark's six text colours and change the background, greys and outline. The layout names no theme, so it follows the person's own until they pick one.
-- **Art:** `cats/*.png` are first frames of the GIFs on nyan.cat, all at one scale. Nyan Cat belongs to Chris Torres. `bg/*.png` are drawn by `bg/make.py` (Python with numpy and Pillow; not needed to run the layout).
+- **Art:** `cats/*.png` are first frames of the GIFs on nyan.cat, all at one scale. Nyan Cat belongs to Chris Torres. `cats/spin/*.png` are each cat at 12 angles in one strip, made by `cats/make_spin.py`. `portal/*.png` are our own drawing in the style of the Portal games, made by `portal/make.py`. `bg/*.png` are drawn by `bg/make.py`. The scripts run from `mods/nyan`, need Python with Pillow (and numpy for `bg`), and are not needed to run the layout.
 
 ## Watch out
 
-- A GIF shows frozen in a mod. Use still pictures and native `.loop()`.
+- A GIF shows frozen in a mod. Use still pictures and native `.loop()` and `.frames()`.
+- In Herdr 0.1.21 `.transition()` and `.spring()` on `left` jump to the end, and `.loop()` only swings there and back. One-way movement is done with `.frames()`: an invisible text of non-breaking spaces (JetBrains Mono at 5px, so 3px each) grows by one per frame and pushes the cat along, then starts over.
+- The same trick switches pictures: the text pushes a strip of frames behind a window. A frame's width must be a multiple of 3px.
+- `.frames()` runs on Herdr's own clock, and a new element does not start at its first string. To start a cat where it stands, read the clock once from the width of a hidden `.frames()` text with `on_size_change`, then rotate the list to fit.
 - A mod cannot import from another mod's folder, so `cats.js` exists twice. Keep the two the same. The sidebar also loads its pictures from `mods/nyan/cats/`, so if you rename `nyan`, change the paths in both mods and the `mod` names in `openOverlay`.
 - Herdr caches background pictures by path. Save a changed picture under a new name and point the layout at it.
 - `fit: "cover"` stretches a tall picture in a short, wide block and its dither shows as dots. That is why the cat sky is a flat colour with stars drawn by the mod.
@@ -90,7 +100,10 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 
 - `herdr-app check` passes for `mods/nyan` and `mods/nyan-side`, and `herdr-app status` lists no errors with the layout showing.
 - One cat shows for each agent in the shown space, and it is the same cat as in that agent's row.
-- A working agent's cat bobs fast with a trail (if it has one); an idle one moves slowly with no trail.
+- A working agent's cat crosses the sky with its trail (if it has one), leaves on the right and comes back on the left; an idle one breathes in place.
+- It starts from its spot, carries on from where it is dropped, and stays where it is when its agent stops.
+- With Portals on, the orange one opens only as a cat arrives and the blue one only as it comes out.
+- Each of the four alerts shows for a blocked agent, and a click on the cat, the bubble or the bar focuses it.
 - Clicking a cat focuses its agent. Dragging moves it, and it is still there after switching layouts and back.
 - Rolling a cat changes it in the sky and in the sidebar together.
 - Each of the eight positions in the sky menu shows exactly one sky.

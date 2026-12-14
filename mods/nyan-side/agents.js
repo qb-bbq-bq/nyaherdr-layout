@@ -60,7 +60,7 @@ function appIcon(program, size, t) {
 
 function mark(t, status, compact = false) {
   if (status === "blocked") return h_flex().h(18).px(compact ? 4 : 6).flex_none().items_center().justify_center().rounded(5)
-    .bg(t.blocked + "26").text_color(t.blocked).text_size(10.5).font_semibold().child(compact ? "!" : "Needs you");
+    .bg(t.blocked).text_color(inkOn(t.blocked)).text_size(10.5).font_semibold().child(compact ? "!" : "Needs you");
   const slot = h_flex().w(14).flex_none().items_center().justify_center();
   if (status === "working") return slot.child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900));
   const dot = div().size(7).rounded_full();
@@ -206,7 +206,7 @@ export class AgentList {
     const full = byPriority || a.pinned;
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
-    return h_flex().id(`agent-${a.address}`).h(30).mb(2).px(6).gap(7).rounded(7).flex_none().items_center()
+    return h_flex().relative().id(`agent-${a.address}`).h(30).mb(2).px(6).gap(7).rounded(7).flex_none().items_center()
       .bg(bg).border(1).border_color(a.focused ? theme.accent : bg).cursor_pointer()
       .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
       .on_hover((over, cx) => {
@@ -238,7 +238,10 @@ export class AgentList {
           })
           .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
       .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
-      .child(mark(t, a.status, byPriority && !a.pinned));
+      .child(mark(t, a.status, byPriority && !a.pinned))
+      // Nyan: an agent that needs you has a pulsing outline
+      .when(a.status === "blocked", el => el.child(div().absolute().left(-1).top(-1).right(-1).bottom(-1).rounded(7).border(2).border_color(theme.blocked)
+        .loop("opacity", { from: 0.15, to: 1, period: 2000 })));
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority) {

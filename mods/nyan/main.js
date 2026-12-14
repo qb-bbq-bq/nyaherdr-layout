@@ -1,14 +1,19 @@
 // A small sky above the Files panel: one cat per agent in the shown space, each at its own spot.
-// Working = the cat flies (bobs, with a short waving trail); otherwise it breathes (a slow, small bob).
+// Working = the cat flies: from where it is (its spot, or where it was dropped) it crosses the sky to the right,
+// trail waving, and comes back in from the left. It gets a random speed when it takes off, unless its menu set one.
+// When it stops working it stays where it is and breathes (a slow, small bob).
 // Drag a cat with the left button to move it; a plain click jumps to its agent; right-click opens its menu
-// (roll a random cat, fly for 5 seconds, pick a cat). Picks and positions are kept per agent in the shared
-// value "nyan.cats" (the sidebar rows read the same cats); "nyan.fly" holds until when a cat flies on request.
-// Right-click the empty sky for where it sits and how tall it is. The layout holds one sky block per place
+// (roll a random cat, fly for 5 seconds, its speed, pick a cat). Picks and positions are kept per agent in the shared
+// value "nyan.cats" (the sidebar rows read the same cats); "nyan.fly" holds until when a cat flies on request;
+// "nyan.alert" = how a cat asks for you when its agent is blocked (bubble, glow, spin, alarm);
+// "nyan.portals" = false: flying cats slide off the edge instead of going through portals;
+// "nyan.still" = true keeps every cat in place (a working one bobs there with its trail).
+// Right-click the empty sky for where it sits, how tall it is, which sky shows, whether cats move and how they ask for you. The layout holds one sky block per place
 // (nyan-<place>-<top|bottom>, each told its own name in props.at); the menu shows one and hides the rest.
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, closeOverlay, layout, openOverlay, props, run, setShared, settings, shared, spaces, theme } from "herdr";
-import { CATS, pickCat } from "./cats.js";
+import { CATS, inkOn, pickCat } from "./cats.js";
 
 const BODY = 28; // a plain cat's height, px; hats and balloons make some pictures taller
 const CELL_W = 124, CELL_H = 40; // room for a plain cat with its trail; automatic spots use one cell each
@@ -19,6 +24,9 @@ const bgPicture = (name) => ({ image: `mods/nyan/bg/${name}.png`, fit: "cover" }
 // Sky: [behind the spaces list, behind the agents list, the cat sky's plain colour]
 const SKY = { off: [null, null, null], stars: [bgPicture("stars"), bgPicture("sunset"), "#0a0f26"], nyan: [bgPicture("nyan"), bgPicture("nyan"), "#0f4d8f"] };
 const SIDES = [["top", "Above"], ["bottom", "Below"]];
+const ALERTS = [["bubble", "Bubble"], ["glow", "Glow"], ["spin", "Spin"], ["alarm", "Alarm"]];
+const PORTAL = { w: 27, frames: 8, in: 16 }; // one frame's width (a multiple of STEP), frames in portal/*.png, how far inside the edge it stands
+const HOP = { from: 4, to: -9, period: 700 }; // a cat that needs you
 const HEIGHTS = [[90, "Small"], [140, "Medium"], [220, "Large"]];
 // Still stars: [x, y] as fractions of the sky, size in px, colour. Drawn here, at real size, whatever the sky's shape.
 const STARS = Array.from({ length: 40 }, (_, i) => [(i * 0.618034 + 0.03) % 1, (i * 0.754878 + 0.11) % 1, i % 7 ? 1 : 2, // an even, unrepeating spread
@@ -28,6 +36,12 @@ const SKIES = PLACES.flatMap(([p]) => SIDES.map(([s]) => `nyan-${p}-${s}`));
 const clamp = (v, lo, hi) => Math.min(Math.max(hi, lo), Math.max(lo, v));
 /** A cat's drawn size and its trail's length (one and a half plain cats). */
 const dims = (name) => ({ name, w: CATS[name].w, h: CATS[name].h, tw: CATS[name].trailPic ?? Math.round(Math.min(CATS[name].w, 45) * 1.5) });
+// Flying is native, with no timer: an invisible text in front of the cat grows by one space per frame (.frames)
+// and pushes it along, then starts over. Herdr 0.1.21's .transition() only jumps and .loop() only swings back.
+const STEP = 3; // px per frame: one 5 px JetBrains Mono space
+// Speeds in px a second, in tens.
+const SPEED = { min: 60, max: 150, step: 10, usual: 90, random: () => 60 + 10 * Math.floor(Math.random() * 10) };
+const LANE = Math.max(...Object.keys(CATS).map((n) => dims(n).tw + dims(n).w)); // how far outside the left edge a crossing starts
 // Glitter: [x, y] as fractions of the sky, and how fast each star twinkles (ms).
 const GLITTER = [[0.06, 0.15, 900], [0.2, 0.7, 1300], [0.31, 0.3, 700], [0.44, 0.85, 1100], [0.52, 0.12, 1500], [0.63, 0.55, 800],
   [0.74, 0.25, 1200], [0.83, 0.8, 1000], [0.93, 0.4, 1400], [0.12, 0.45, 1600], [0.38, 0.6, 950], [0.88, 0.1, 1250]];
@@ -36,6 +50,10 @@ export default class Nyan extends View {
   init() {
     this.size = { width: 368, height: 140 };
     this.drag = null;
+    this.speeds = new Map(); // flying agent's address -> its speed for this flight
+    this.lanes = new Map(); // flying agent's address -> its crossing: { n, speed, ms, k, clock }
+    this.takeoffs = new Map(); // address -> a crossing about to start: { n, speed, ms, id, clock (once read: step j at a time) }
+    this.rolled = props()?.speed;
     this.menu = props()?.menu ?? null; // set when this copy is a right-click menu: an agent's address, or "sky"
   }
 
@@ -63,7 +81,7 @@ export default class Nyan extends View {
 
   /** A dropped cat that lands on another moves to the nearest free place (cat pictures only; trails may cross). */
   snap(d) {
-    const others = (this.placed ?? []).filter((s) => s.a.address !== d.address).map((s) => ({ x: s.x + s.tw, y: s.y, w: s.w, h: s.h }));
+    const others = (this.placed ?? []).filter((s) => s.a.address !== d.address && !s.flying).map((s) => ({ x: s.x + s.tw, y: s.y, w: s.w, h: s.h }));
     const hits = (x, y) => others.some((o) => x + d.tw < o.x + o.w + 4 && o.x < x + d.tw + d.w + 4 && y < o.y + o.h + 4 && o.y < y + d.h + 4);
     const maxX = this.size.width - d.tw - d.w, maxY = this.size.height - d.h - 6;
     for (let r = 0; r <= 400; r += 4) { // rings around the drop point, nearest first
@@ -82,7 +100,7 @@ export default class Nyan extends View {
     for (const a of list.slice(0, cols * rows)) { // ponytail: more agents than cells are not drawn; shrink the cells if that happens
       const c = dims(pickCat(a.address, picks)), at = picks[a.address];
       const maxX = width - c.tw - c.w, maxY = height - c.h - 6; // the cat picture itself stays inside the sky
-      if (this.drag?.address === a.address) { out.push({ a, ...c, x: this.drag.x, y: this.drag.y }); continue; }
+      if (this.drag?.moved && this.drag.address === a.address) { out.push({ a, ...c, x: this.drag.x, y: this.drag.y, held: true }); continue; }
       // Placed by hand: where it was dropped, as a share of the sky, so it holds when the panel is resized.
       if (at?.x != null) { out.push({ a, ...c, x: clamp(at.x * (width - c.w) - c.tw, -c.tw, maxX), y: clamp(at.y * maxY, 0, maxY) }); continue; }
       let cell = hash(a.address) % (cols * rows);
@@ -95,7 +113,104 @@ export default class Nyan extends View {
     return out;
   }
 
-  /** One agent's trail. Drawn in its own layer under every cat, so a trail never covers another cat. */
+  /** The step a crossing's frame clock is at now, worked out from its reading. ponytail: off after the PC slept; a cat then stops in another place than it showed. */
+  stepNow({ n, ms, clock }) {
+    return (clock.j + Math.floor((Date.now() - clock.at) / ms)) % n;
+  }
+
+  /** Where a crossing cat's picture is now (its left edge, trail included). */
+  placeOf(lane) {
+    return (((this.stepNow(lane) + lane.k) % lane.n) + 1) * STEP - LANE;
+  }
+
+  /** A cat that stops stays where it is (the nearest free place if a sitting cat is there), and keeps that spot. */
+  land(s, lane, cx) {
+    const { width, height } = this.size, address = s.a.address;
+    const d = { address, w: s.w, h: s.h, tw: s.tw, x: clamp(this.placeOf(lane), -s.tw, width - s.tw - s.w), y: s.y };
+    this.snap(d);
+    Object.assign(s, { x: d.x, y: d.y });
+    const spot = { x: (d.x + d.tw) / Math.max(1, width - d.w), y: d.y / Math.max(1, height - d.h - 6) };
+    cx.timer.after(1, () => this.save(address, spot)); // not during render
+  }
+
+  /**
+   * Gives every flying cat its crossing, so that it starts exactly where the cat is now. .frames() runs on a clock of
+   * Herdr's own that a mod cannot ask for, so it is read off once per crossing, from the width of an invisible text
+   * (a probe). Returns the crossings whose clock must still be read; their cats wait in place for it (one frame).
+   */
+  assign(n, picks, cx) {
+    for (const [address, lane] of this.lanes) {
+      const s = this.placed.find((s) => s.a.address === address);
+      if (s?.moves) continue;
+      this.lanes.delete(address);
+      if (s && !s.held) this.land(s, lane, cx); // else it is in the hand, or in another space
+    }
+    const probes = [];
+    for (const s of this.placed) {
+      const address = s.a.address, old = this.lanes.get(address);
+      if (!s.flying && this.speeds.delete(address) && picks[address]?.auto) // rolled in the menu: for that flight only
+        cx.timer.after(1, () => this.save(address, { speed: undefined, auto: undefined }));
+      if (!s.moves) { this.takeoffs.delete(address); continue; }
+      const own = picks[address]?.speed, speed = own ? clamp(own, SPEED.min, SPEED.max) : this.speeds.get(address) ?? SPEED.random();
+      this.speeds.set(address, speed);
+      if (old?.n === n && old.speed === speed) continue;
+      if (old) s.x = this.placeOf(old); // the sky was resized, or its speed changed: on from where it is
+      let next = this.takeoffs.get(address);
+      if (next?.n !== n || next.speed !== speed || (next.clock && Date.now() - next.clock.at > 2000))
+        this.takeoffs.set(address, next = { n, speed, ms: Math.round(1000 * STEP / speed), id: `probe-${address}-${Date.now()}` });
+      if (!next.clock) { probes.push(next); continue; }
+      const step = clamp(Math.round((s.x + LANE) / STEP) - 1, 0, n - 1);
+      next.k = (step - this.stepNow(next) + n) % n;
+      this.lanes.set(address, next);
+      this.takeoffs.delete(address);
+    }
+    return probes;
+  }
+
+  /** An invisible text that grows by one space per frame, from step k on. */
+  push(id, k, ms) {
+    return div().id(id).flex_none().whitespace_nowrap().font_family("JetBrains Mono").text_size(5)
+      .frames([...this.steps.slice(k), ...this.steps.slice(0, k)], ms);
+  }
+
+  /** A window onto one frame of a strip of pictures, switched natively: the text before the strip pushes the right one into view. */
+  film(id, src, w, h, count, order, ms) {
+    const at = (f) => "\u00a0".repeat(1 + (count - 1 - f) * w / STEP);
+    return div().absolute().w(w).h(h).overflow_hidden()
+      .child(h_flex().absolute().left(-(count - 1) * w - STEP).top(0).h(h)
+        .child(div().id(id).flex_none().whitespace_nowrap().font_family("JetBrains Mono").text_size(5).frames(order.map(at), ms))
+        .child(image(src).flex_none().w(count * w).h(h)));
+  }
+
+  /** The two portals of a flying cat. They run on its own clock, so each opens as the cat comes, swirls, and closes behind its trail. */
+  portals(s) {
+    const { n, k, ms } = this.lanes.get(s.a.address), { w, frames, in: edge } = PORTAL;
+    const h = Math.max(72, s.h + 36), top = s.y + s.h / 2 - h / 2;
+    const stepAt = (x) => Math.ceil((x + LANE) / STEP) - 1; // the step at which the picture's left edge (trail included) is at x
+    const tail = CATS[s.name].trail || CATS[s.name].trailPic ? 0 : s.tw; // where what you see begins
+    const order = (open, close) => {
+      const all = Array.from({ length: n }, (_, i) => {
+        const since = (((i - open) % n) + n) % n, after = since - (close - open);
+        return after >= 0 ? Math.max(0, 4 - Math.floor(after / 2)) : since < 8 ? 1 + Math.floor(since / 2) : 5 + Math.floor(since / 3) % 3;
+      });
+      return [...all.slice(k), ...all.slice(0, k)];
+    };
+    const one = (colour, x, open, close) =>
+      this.film(`${colour}-${s.a.address}`, `mods/nyan/portal/${colour}.png`, w, h, frames, order(open, close), ms).left(x - w / 2).top(top);
+    const right = this.size.width - edge, nose = s.tw + s.w;
+    return [one("blue", edge, stepAt(edge - nose) - 10, stepAt(edge - tail) + 2), one("orange", right, stepAt(right - nose) - 16, stepAt(right - tail))];
+  }
+
+  /** A flying cat and its trail, crossing the sky. */
+  crossing(s, t) {
+    const lane = this.lanes.get(s.a.address);
+    return h_flex().absolute().left(-LANE).top(s.y).h(s.h + 6)
+      .child(this.push(`push-${s.a.address}`, lane.k, lane.ms))
+      .child(div().relative().flex_none().w(s.tw + s.w + 10).h(s.h + 6)
+        .children([this.trail({ ...s, x: 0, y: 0 }), this.cat({ ...s, x: 0, y: 0 }, t)].filter(Boolean)));
+  }
+
+  /** One agent's trail. Crossing trails are drawn under the cats that sit still. */
   trail({ name, x, y, h, tw, flying }) {
     const colours = CATS[name].trail, pic = CATS[name].trailPic;
     if (!flying || !(colours || pic)) return null;
@@ -111,21 +226,77 @@ export default class Nyan extends View {
         .loop("top", i % 2 ? { from: top + 6, to: top + 9, period: 420 } : { from: top + 9, to: top + 6, period: 420 })));
   }
 
-  cat({ a, name, x, y, w, h, tw, flying }, t) {
-    const mark = a.status === "blocked" ? ["!", t.blocked] : a.status === "done" ? ["✓", t.done] : null;
+  cat({ a, name, x, y, w, h, tw, flying, held }, t) {
+    const alert = this.alertOf({ a, flying, held });
+    const lift = Math.max(0, -HOP.to - y); // at the top of the sky it hops from a little lower
+    const mark = a.status === "blocked" && (!alert || alert === "alarm") ? ["!", t.blocked] : a.status === "done" ? ["✓", t.done] : null;
     return div().id(`cat-${a.address}`).absolute().left(x + tw).top(y).w(w + 10).h(h + 6)
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: "nyan", kind: "popup", at: "pointer", width: 296, height: 262, props: { menu: a.address } });
+        openOverlay({ mod: "nyan", kind: "popup", at: "pointer", width: 296, height: 294, props: { menu: a.address, speed: this.speeds.get(a.address) } });
       })
       .on_mouse_down("left", (e, cx) => { // a drag starts here; the sky follows the pointer and ends it
         cx.stop_propagation();
-        this.drag = { address: a.address, from: e.position, x0: x, y0: y, x, y, tw, w, h, moved: false };
+        // grab: where on the cat it was pressed. A flying cat's place is known only to Herdr, so the drag works from the pointer.
+        this.drag = { address: a.address, from: e.position, grab: e.local_position ?? { x: w / 2, y: h / 2 }, x, y, tw, w, h, moved: false };
       })
       // ponytail: bob only (Herdr runs it natively, no timer). Real leg/tail frames = stacked PNGs + a timer, if wanted.
-      .child(image(`mods/nyan/cats/${name}.png`).absolute().left(0).w(w).h(h)
-        .loop("top", flying ? { from: 0, to: 5, period: 420 } : { from: 2, to: 4, period: 2600 }))
+      .child(alert === "spin" ? this.spinner(a.address, name, w, h) : image(`mods/nyan/cats/${name}.png`).absolute().left(0).w(w).h(h)
+        .loop("top", alert ? { ...HOP, from: HOP.from + lift, to: HOP.to + lift } : flying ? { from: 0, to: 5, period: 420 } : { from: 2, to: 4, period: 2600 }))
+      .when(alert === "glow", (el) => el.child(div().absolute().left(x + tw + w + 24 > this.size.width ? -18 : w + 10).top(Math.max(-14, -y)).w(9).h(38)
+        .child(div().absolute().left(0).top(0).w(9).h(24).bg(t.blocked)).child(div().absolute().left(0).top(29).w(9).h(9).bg(t.blocked))
+        .loop("opacity", { from: 0.3, to: 1, period: 800 })))
       .when(!!mark, (el) => el.child(div().absolute().left(w + 1).top(0).text_size(12).font_semibold().text_color(mark[1]).child(mark[0])));
+  }
+
+  /** How this cat asks for you now, or null: only a blocked agent's cat that sits in the sky does. */
+  alertOf({ a, flying, held }) {
+    return a.status === "blocked" && !flying && !held ? shared("nyan.alert") ?? "bubble" : null;
+  }
+
+  /** The cat turning without a stop, about once a second. Its 12 angles are one strip (cats/spin, see make_spin.py) behind a window; native .frames() moves it. */
+  spinner(address, name, w, h) {
+    const side = Math.ceil(Math.hypot(w, h) / STEP) * STEP;
+    return this.film(`spin-${address}`, `mods/nyan/cats/spin/${name}.png`, side, side, 12, Array.from({ length: 12 }, (_, f) => f), 80)
+      .left((w - side) / 2).top((h - side) / 2);
+  }
+
+  /** Under the cats: red rings (glow) or the whole sky pulsing red (alarm). */
+  alertBack(asking, t) {
+    const pulse = (el, period) => el.loop("opacity", { from: 0.15, to: 1, period });
+    if (asking.some((s) => s.alert === "alarm"))
+      return [pulse(div().absolute().left(0).top(0).w(this.size.width).h(this.size.height).bg(t.blocked + "38").border(3).border_color(t.blocked), 2000)];
+    return asking.filter((s) => s.alert === "glow").flatMap((s) => {
+      const inner = Math.max(96, Math.hypot(s.w, s.h) + 20), cx = s.x + s.tw + s.w / 2, cy = s.y + s.h / 2;
+      return [[inner + 40, "1c", "70"], [inner, "40", ""]].map(([d, fill, line]) =>
+        pulse(div().absolute().left(cx - d / 2).top(cy - d / 2).w(d).h(d).rounded(d / 2).bg(t.blocked + fill).border(2).border_color(t.blocked + line), 1600));
+    });
+  }
+
+  /** Over the cats: "Needs you!" bubbles (bubble, spin) or the bar that names who asks (alarm). A click goes to the agent. */
+  alertFront(asking, t) {
+    const { width } = this.size;
+    const go = (el, address) => el.cursor_pointer().on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: address }); });
+    const alarm = asking.filter((s) => s.alert === "alarm");
+    if (alarm.length) {
+      const a = alarm[0].a, ink = inkOn(t.blocked);
+      return [h_flex().absolute().left(0).top(8).w(width).justify_center().child(go(h_flex().id("alarm"), a.address).h(26).pl(12).pr(5).gap(8).items_center().rounded(6)
+        .bg(t.blocked).text_color(ink).text_size(12.5).font_semibold()
+        .child(div().max_w(Math.max(60, width - 130)).truncate().child(alarm.length > 1 ? `${alarm.length} agents need you` : `${a.pane_name || a.title || a.program?.name || "An agent"} needs you`))
+        .child(div().px(8).rounded(4).bg(ink).text_color(t.blocked).child("Go")))];
+    }
+    return asking.filter((s) => s.alert === "bubble" || s.alert === "spin").map((s) => {
+      const W = 84, H = 23, cat = s.x + s.tw, beside = s.alert === "spin", under = !beside && s.y < H + 16;
+      const right = cat + s.w + 8 + W <= width;
+      const x = beside ? (right ? cat + s.w + 8 : cat - W - 8) : clamp(cat + s.w * 0.6, 2, width - W - 2);
+      const y = beside ? Math.max(2, s.y - 8) : under ? s.y + s.h + 14 : s.y - H - 6;
+      const tail = div().absolute().w(6).h(6).bg("#ffffff");
+      const el = go(div().id(`bubble-${s.a.address}`), s.a.address).absolute().left(x).top(y).w(W).h(H)
+        .child(beside ? tail.left(right ? -5 : W - 1).top(H - 10) : tail.left(clamp(cat + s.w / 2 - x, 8, W - 14)).top(under ? -5 : H - 1))
+        .child(h_flex().size_full().items_center().justify_center().rounded(6).bg("#ffffff").text_color("#c01f2e").text_size(12.5).font_semibold().child("Needs you!"));
+      const lift = Math.max(0, -HOP.to - s.y); // hops with its cat
+      return beside ? el : el.loop("top", { ...HOP, from: y + HOP.from + lift, to: y + HOP.to + lift });
+    });
   }
 
   /** Sets the sky behind the two sidebar lists and the cat sky. A layout edit (layout.set), so Herdr keeps it. */
@@ -172,7 +343,30 @@ export default class Nyan extends View {
       .child(heading("Height"))
       .child(labels("height", HEIGHTS, height, (px) => SKIES.forEach((id) => run("layout.resize", { id, px }))))
       .child(heading("Sky"))
-      .child(labels("sky", [["off", "Off"], ["stars", "Stars"], ["nyan", "Nyan blue"]], sky, (v) => this.setSky(v)));
+      .child(labels("sky", [["off", "Off"], ["stars", "Stars"], ["nyan", "Nyan blue"]], sky, (v) => this.setSky(v)))
+      .child(heading("Cats move"))
+      .child(labels("move", [["off", "Off"], ["on", "On"], ["portals", "Portals"]], shared("nyan.still") ? "off" : shared("nyan.portals") === false ? "on" : "portals", (v) => {
+        setShared("nyan.still", v === "off");
+        if (v !== "off") setShared("nyan.portals", v === "portals");
+      }))
+      .child(heading("When a cat needs you"))
+      .child(labels("alert", ALERTS, shared("nyan.alert") ?? "bubble", (v) => setShared("nyan.alert", v)));
+  }
+
+  /** The menu's speed line: - and + change it by 10 and keep it; Random rolls one now and leaves later flights random. */
+  speedRow(t, address) {
+    const pick = shared("nyan.cats")?.[address], random = !pick?.speed || pick.auto, now = pick?.speed ? clamp(pick.speed, SPEED.min, SPEED.max) : this.rolled; // rolled: what it was flying at
+    const button = (id, label, width, lit, speed, auto) => h_flex().id(id).w(width).h(22).items_center().justify_center().rounded(4)
+      .bg(lit ? t.selected : t.surface).text_color(t.foreground).hover((s) => s.bg(t.hover)).cursor_pointer()
+      .on_click((_e, cx) => { this.save(address, { speed: speed(), auto }); cx.notify(); }).child(label);
+    const by = (d) => () => clamp((now ?? SPEED.usual) + d, SPEED.min, SPEED.max);
+    const roll = () => { let n; do n = SPEED.random(); while (n === now); return n; }; // always a change you can see
+    return h_flex().h(26).px(8).gap(4).flex_none().items_center().text_color(t.foreground)
+      .child(div().flex_1().child("Speed"))
+      .child(button("random", "Random", 62, random, roll, true))
+      .child(button("slower", "\u2212", 26, false, by(-SPEED.step)))
+      .child(h_flex().w(34).h(22).items_center().justify_center().child(now ? String(now) : "\u2013"))
+      .child(button("faster", "+", 26, false, by(SPEED.step)));
   }
 
   /** A cat's right-click menu, shown as a popup. */
@@ -186,6 +380,7 @@ export default class Nyan extends View {
     return v_flex().size_full().p(5).gap(2).bg(t.popover).text_size(12.5)
       .child(item("roll", "Roll a random cat", () => this.roll(address)))
       .child(item("fly", `Fly for ${FLY_MS / 1000} seconds`, () => this.fly(address)))
+      .child(this.speedRow(t, address))
       .child(div().px(8).pt(4).pb(2).flex_none().text_size(11).text_color(t.dim).child("Pick a cat"))
       .child(h_flex().id("picks").flex_1().min_h(0).flex_wrap().gap(2).px(3).overflow_y_scrollbar().children(Object.keys(CATS).map((n) => {
         const fit = Math.min(30 / CATS[n].w, 24 / CATS[n].h); // the whole picture inside the tile
@@ -212,7 +407,14 @@ export default class Nyan extends View {
       cx.timer.after(next - now + 30, (cx) => cx.notify());
     }
     this.placed = this.spots(agents().filter((a) => a.space === shown), picks)
-      .map((s) => ({ ...s, flying: s.a.status === "working" || fly[s.a.address] > now }));
+      .map((s) => ({ ...s, flying: s.a.status === "working" || fly[s.a.address] > now }))
+      .map((s) => ({ ...s, moves: s.flying && !s.held && !shared("nyan.still") }));
+    const n = Math.ceil((width + LANE) / STEP);
+    if (this.steps?.length !== n) this.steps = Array.from({ length: n }, (_, i) => "\u00a0".repeat(i + 1));
+    const probes = this.assign(n, picks, cx);
+    const portals = shared("nyan.portals") !== false, edge = portals ? PORTAL.in : 0;
+    const asking = this.placed.map((s) => ({ ...s, alert: this.alertOf(s) })).filter((s) => s.alert);
+    const crosses = (s) => s.moves && this.lanes.has(s.a.address) && !this.takeoffs.has(s.a.address);
 
     const drop = (cx) => {
       const d = this.drag;
@@ -225,15 +427,16 @@ export default class Nyan extends View {
       cx.notify();
     };
     return div().id("sky").relative().size_full().overflow_hidden()
-      .on_mouse_down("right", () => openOverlay({ mod: "nyan", kind: "popup", at: "pointer", width: 220, height: 226, props: { menu: "sky", at: props()?.at } }))
+      .on_mouse_down("right", () => openOverlay({ mod: "nyan", kind: "popup", at: "pointer", width: 220, height: 326, props: { menu: "sky", at: props()?.at } }))
       .on_window_mouse_move((e, cx) => {
         const d = this.drag;
         if (!d) return;
         if (e.pressed_button !== "left") return drop(cx); // released outside the window
         const dx = (e.position.x - d.from.x) / z, dy = (e.position.y - d.from.y) / z;
         if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
-        d.x = clamp(d.x0 + dx, -d.tw, width - d.tw - d.w); // the cat itself stays inside the sky
-        d.y = clamp(d.y0 + dy, 0, height - d.h - 6);
+        if (!d.moved) return;
+        d.x = clamp((e.local_position.x - d.grab.x) / z - d.tw, -d.tw, width - d.tw - d.w); // the cat itself stays inside the sky
+        d.y = clamp((e.local_position.y - d.grab.y) / z, 0, height - d.h - 6);
         cx.notify();
       })
       .on_window_mouse_up("left", (_e, cx) => drop(cx))
@@ -246,7 +449,19 @@ export default class Nyan extends View {
       .children(GLITTER.map(([fx, fy, period]) => div().absolute().left(fx * width).top(fy * height).w(5).h(5)
         .children([[0, 2, 5, 1], [2, 0, 1, 5]].map(([l, tp, sw, sh]) => div().absolute().left(l).top(tp).w(sw).h(sh).bg("#ffffff")))
         .loop("opacity", { from: 0.1, to: 1, period })))
-      .children(this.placed.map((s) => this.trail(s)).filter(Boolean))
-      .children(this.placed.map((s) => this.cat(s, t)));
+      .children(this.alertBack(asking, t))
+      .children(probes.map((p) => div().id(p.id).absolute().left(0).top(0).child(this.push(`${p.id}-text`, 0, p.ms))
+        .on_size_change((size, cx) => {
+          if (p.clock) return;
+          p.clock = { j: clamp(Math.round(size.width / z / STEP) - 1, 0, n - 1), at: Date.now() };
+          cx.notify();
+        })))
+      .children(portals ? this.placed.filter(crosses).flatMap((s) => this.portals(s)) : [])
+      // with portals, a crossing cat is seen only between the two
+      .child(div().absolute().left(edge).top(0).w(Math.max(0, width - 2 * edge)).h(height).overflow_hidden()
+        .child(div().absolute().left(-edge).top(0).w(width).h(height).children(this.placed.filter(crosses).map((s) => this.crossing(s, t)))))
+      .children(this.placed.filter((s) => !crosses(s)).map((s) => this.trail(s)).filter(Boolean))
+      .children(this.placed.filter((s) => !crosses(s)).map((s) => this.cat(s, t)))
+      .children(this.alertFront(asking, t));
   }
 }
