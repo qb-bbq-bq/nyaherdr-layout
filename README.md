@@ -33,14 +33,17 @@ Then press `ctrl-shift-l` until "Herdr + Nyan" shows.
 
 Pick one in the sky's menu. The agent's row in the sidebar also gets a pulsing red outline.
 
-| Choice | What you see |
-|---|---|
-| Bubble | the cat hops, with a "Needs you!" bubble |
-| Glow | the cat hops inside pulsing red rings, with a big `!` |
-| Spin | the cat spins beside its bubble |
-| Alarm | the whole sky pulses red, with a bar that names the agent and takes you there |
+**Bubble:** the cat hops, with a "Needs you!" bubble.
 
-![Bubble, Glow, Spin and Alarm](alerts.png)
+![Bubble](screenshots/bubble.png)
+
+**Spin:** the cat spins beside its bubble.
+
+![Spin](screenshots/spin.png)
+
+**Alarm:** Bubble, and the whole sky pulses red, with a bar that names the agent and takes you there.
+
+![Alarm](screenshots/alarm.png)
 
 ## Themes
 

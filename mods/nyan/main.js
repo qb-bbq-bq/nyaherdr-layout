@@ -5,7 +5,7 @@
 // Drag a cat with the left button to move it; a plain click jumps to its agent; right-click opens its menu
 // (roll a random cat, fly for 5 seconds, its speed, pick a cat). Picks and positions are kept per agent in the shared
 // value "nyan.cats" (the sidebar rows read the same cats); "nyan.fly" holds until when a cat flies on request;
-// "nyan.alert" = how a cat asks for you when its agent is blocked (bubble, glow, spin, alarm);
+// "nyan.alert" = how a cat asks for you when its agent is blocked (bubble, spin, alarm);
 // "nyan.portals" = false: flying cats slide off the edge instead of going through portals;
 // "nyan.still" = true keeps every cat in place (a working one bobs there with its trail).
 // Right-click the empty sky for where it sits, how tall it is, which sky shows, whether cats move and how they ask for you. The layout holds one sky block per place
@@ -24,7 +24,7 @@ const bgPicture = (name) => ({ image: `mods/nyan/bg/${name}.png`, fit: "cover" }
 // Sky: [behind the spaces list, behind the agents list, the cat sky's plain colour]
 const SKY = { off: [null, null, null], stars: [bgPicture("stars"), bgPicture("sunset"), "#0a0f26"], nyan: [bgPicture("nyan"), bgPicture("nyan"), "#0f4d8f"] };
 const SIDES = [["top", "Above"], ["bottom", "Below"]];
-const ALERTS = [["bubble", "Bubble"], ["glow", "Glow"], ["spin", "Spin"], ["alarm", "Alarm"]];
+const ALERTS = [["bubble", "Bubble"], ["spin", "Spin"], ["alarm", "Alarm"]];
 const PORTAL = { w: 27, frames: 8, in: 16 }; // one frame's width (a multiple of STEP), frames in portal/*.png, how far inside the edge it stands
 const HOP = { from: 4, to: -9, period: 700 }; // a cat that needs you
 const HEIGHTS = [[90, "Small"], [140, "Medium"], [220, "Large"]];
@@ -229,7 +229,7 @@ export default class Nyan extends View {
   cat({ a, name, x, y, w, h, tw, flying, held }, t) {
     const alert = this.alertOf({ a, flying, held });
     const lift = Math.max(0, -HOP.to - y); // at the top of the sky it hops from a little lower
-    const mark = a.status === "blocked" && (!alert || alert === "alarm") ? ["!", t.blocked] : a.status === "done" ? ["✓", t.done] : null;
+    const mark = a.status === "blocked" && !alert ? ["!", t.blocked] : a.status === "done" ? ["✓", t.done] : null;
     return div().id(`cat-${a.address}`).absolute().left(x + tw).top(y).w(w + 10).h(h + 6)
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
@@ -243,15 +243,18 @@ export default class Nyan extends View {
       // ponytail: bob only (Herdr runs it natively, no timer). Real leg/tail frames = stacked PNGs + a timer, if wanted.
       .child(alert === "spin" ? this.spinner(a.address, name, w, h) : image(`mods/nyan/cats/${name}.png`).absolute().left(0).w(w).h(h)
         .loop("top", alert ? { ...HOP, from: HOP.from + lift, to: HOP.to + lift } : flying ? { from: 0, to: 5, period: 420 } : { from: 2, to: 4, period: 2600 }))
-      .when(alert === "glow", (el) => el.child(div().absolute().left(x + tw + w + 24 > this.size.width ? -18 : w + 10).top(Math.max(-14, -y)).w(9).h(38)
-        .child(div().absolute().left(0).top(0).w(9).h(24).bg(t.blocked)).child(div().absolute().left(0).top(29).w(9).h(9).bg(t.blocked))
-        .loop("opacity", { from: 0.3, to: 1, period: 800 })))
       .when(!!mark, (el) => el.child(div().absolute().left(w + 1).top(0).text_size(12).font_semibold().text_color(mark[1]).child(mark[0])));
+  }
+
+  /** The alert picked in the sky's menu. */
+  alertPicked() {
+    const picked = shared("nyan.alert");
+    return ALERTS.some(([value]) => value === picked) ? picked : "bubble";
   }
 
   /** How this cat asks for you now, or null: only a blocked agent's cat that sits in the sky does. */
   alertOf({ a, flying, held }) {
-    return a.status === "blocked" && !flying && !held ? shared("nyan.alert") ?? "bubble" : null;
+    return a.status === "blocked" && !flying && !held ? this.alertPicked() : null;
   }
 
   /** The cat turning without a stop, about once a second. Its 12 angles are one strip (cats/spin, see make_spin.py) behind a window; native .frames() moves it. */
@@ -261,31 +264,25 @@ export default class Nyan extends View {
       .left((w - side) / 2).top((h - side) / 2);
   }
 
-  /** Under the cats: red rings (glow) or the whole sky pulsing red (alarm). */
+  /** Under the cats: the whole sky pulsing red (alarm). */
   alertBack(asking, t) {
-    const pulse = (el, period) => el.loop("opacity", { from: 0.15, to: 1, period });
-    if (asking.some((s) => s.alert === "alarm"))
-      return [pulse(div().absolute().left(0).top(0).w(this.size.width).h(this.size.height).bg(t.blocked + "38").border(3).border_color(t.blocked), 2000)];
-    return asking.filter((s) => s.alert === "glow").flatMap((s) => {
-      const inner = Math.max(96, Math.hypot(s.w, s.h) + 20), cx = s.x + s.tw + s.w / 2, cy = s.y + s.h / 2;
-      return [[inner + 40, "1c", "70"], [inner, "40", ""]].map(([d, fill, line]) =>
-        pulse(div().absolute().left(cx - d / 2).top(cy - d / 2).w(d).h(d).rounded(d / 2).bg(t.blocked + fill).border(2).border_color(t.blocked + line), 1600));
-    });
+    return asking.some((s) => s.alert === "alarm")
+      ? [div().absolute().left(0).top(0).w(this.size.width).h(this.size.height).bg(t.blocked + "38").border(3).border_color(t.blocked).loop("opacity", { from: 0.15, to: 1, period: 2000 })] : [];
   }
 
-  /** Over the cats: "Needs you!" bubbles (bubble, spin) or the bar that names who asks (alarm). A click goes to the agent. */
+  /** Over the cats: their "Needs you!" bubbles and, for alarm, the bar that names who asks. A click goes to the agent. */
   alertFront(asking, t) {
     const { width } = this.size;
     const go = (el, address) => el.cursor_pointer().on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: address }); });
-    const alarm = asking.filter((s) => s.alert === "alarm");
+    const alarm = asking.filter((s) => s.alert === "alarm"), bar = [];
     if (alarm.length) {
       const a = alarm[0].a, ink = inkOn(t.blocked);
-      return [h_flex().absolute().left(0).top(8).w(width).justify_center().child(go(h_flex().id("alarm"), a.address).h(26).pl(12).pr(5).gap(8).items_center().rounded(6)
+      bar.push(h_flex().absolute().left(0).top(8).w(width).justify_center().child(go(h_flex().id("alarm"), a.address).h(26).pl(12).pr(5).gap(8).items_center().rounded(6)
         .bg(t.blocked).text_color(ink).text_size(12.5).font_semibold()
         .child(div().max_w(Math.max(60, width - 130)).truncate().child(alarm.length > 1 ? `${alarm.length} agents need you` : `${a.pane_name || a.title || a.program?.name || "An agent"} needs you`))
-        .child(div().px(8).rounded(4).bg(ink).text_color(t.blocked).child("Go")))];
+        .child(div().px(8).rounded(4).bg(ink).text_color(t.blocked).child("Go"))));
     }
-    return asking.filter((s) => s.alert === "bubble" || s.alert === "spin").map((s) => {
+    return asking.map((s) => {
       const W = 84, H = 23, cat = s.x + s.tw, beside = s.alert === "spin", under = !beside && s.y < H + 16;
       const right = cat + s.w + 8 + W <= width;
       const x = beside ? (right ? cat + s.w + 8 : cat - W - 8) : clamp(cat + s.w * 0.6, 2, width - W - 2);
@@ -296,7 +293,7 @@ export default class Nyan extends View {
         .child(h_flex().size_full().items_center().justify_center().rounded(6).bg("#ffffff").text_color("#c01f2e").text_size(12.5).font_semibold().child("Needs you!"));
       const lift = Math.max(0, -HOP.to - s.y); // hops with its cat
       return beside ? el : el.loop("top", { ...HOP, from: y + HOP.from + lift, to: y + HOP.to + lift });
-    });
+    }).concat(bar);
   }
 
   /** Sets the sky behind the two sidebar lists and the cat sky. A layout edit (layout.set), so Herdr keeps it. */
@@ -350,7 +347,7 @@ export default class Nyan extends View {
         if (v !== "off") setShared("nyan.portals", v === "portals");
       }))
       .child(heading("When a cat needs you"))
-      .child(labels("alert", ALERTS, shared("nyan.alert") ?? "bubble", (v) => setShared("nyan.alert", v)));
+      .child(labels("alert", ALERTS, this.alertPicked(), (v) => setShared("nyan.alert", v)));
   }
 
   /** The menu's speed line: - and + change it by 10 and keep it; Random rolls one now and leaves later flights random. */

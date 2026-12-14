@@ -1,6 +1,6 @@
 # Herdr + Nyan
 
-Herdr's default window with a night sky in it. The spaces and agents lists sit on pixel-art skies, and a strip of sky under the terminal holds one Nyan Cat for each agent in the shown space. A working agent's cat flies across it with a waving trail, into an orange portal on the right and out of a blue one on the left. An idle agent's cat breathes slowly where it is, and one whose agent needs you hops, glows, spins or turns the whole sky red. The same cat marks that agent's row in the sidebar.
+Herdr's default window with a night sky in it. The spaces and agents lists sit on pixel-art skies, and a strip of sky under the terminal holds one Nyan Cat for each agent in the shown space. A working agent's cat flies across it with a waving trail, into an orange portal on the right and out of a blue one on the left. An idle agent's cat breathes slowly where it is, and one whose agent needs you hops, spins or turns the whole sky red. The same cat marks that agent's row in the sidebar.
 
 ![Herdr + Nyan](preview.png)
 
@@ -23,15 +23,14 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 | Agent status | Cat in the sky | Row in the sidebar |
 |---|---|---|
 | working | crosses the sky to the right at 60 to 150px a second, bobbing 5px every 420ms, with a trail that waves in four pieces and fades away from the cat; comes back in on the left | cat bobs, spinner |
-| blocked | one of four alerts, below | solid `blocked` badge "Needs you" (`!` when sorted by priority) and a 2px outline pulsing every 2000ms |
+| blocked | one of three alerts, below | solid `blocked` badge "Needs you" (`!` when sorted by priority) and a 2px outline pulsing every 2000ms |
 | done | breathes (2px every 2600ms), with a `✓` in the `done` colour | filled dot |
 | idle | breathes, no mark | hollow dot |
 
 - **Alerts for a blocked agent** (`nyan.alert`):
   - *Bubble* (the default): hops 13px every 700ms with a white 84x23 bubble, "Needs you!" in `#c01f2e`. The bubble goes under the cat near the top of the sky.
-  - *Glow*: the same hop inside two pulsing rings, with a 9x38 pixel `!`.
   - *Spin*: one turn every 960ms in 12 angles, no hop, bubble beside it.
-  - *Alarm*: the whole sky pulses in `blocked`, with a bar "<agent> needs you" and "Go"; with several, "2 agents need you", and it goes to the first.
+  - *Alarm*: hop and bubble, and the whole sky pulses in `blocked`, with a bar "<agent> needs you" and "Go"; with several, "2 agents need you", and it goes to the first.
 - **Crossing:** a cat starts from where it is and stops where it is. If a sitting cat is there, it takes the nearest free place. Its speed is random at take-off, in tens, unless its menu set one.
 - **Portals:** 27px wide, at the cat's height, 16px inside each edge. Each opens as the cat comes, swirls while cat and trail go through, and closes. Nothing shows between crossings.
 - **Which cat:** a hash of the agent's address picks one of 34, so an agent keeps its cat. A rolled or picked cat overrides it.
@@ -39,7 +38,7 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 - **Click a cat:** focuses its agent. **Click a row:** focuses its pane.
 - **Drag a cat:** moves it; a flying one flies on from there. Dropped on another cat, it moves to the nearest free place.
 - **Right-click a cat:** "Roll a random cat" (never one another agent shows, while any is free), "Fly for 5 seconds", Speed (Random, −, +), or "Pick a cat" from a grid. Random rolls a speed at once and leaves later flights random; − and + go by 10 and are kept.
-- **Right-click the empty sky:** Position (eight small window icons), Height (Small 90, Medium 140, Large 220), Sky (Off, Stars, Nyan blue), Cats move (Off, On, Portals), When a cat needs you (Bubble, Glow, Spin, Alarm). This menu stays open so you can try things.
+- **Right-click the empty sky:** Position (eight small window icons), Height (Small 90, Medium 140, Large 220), Sky (Off, Stars, Nyan blue), Cats move (Off, On, Portals), When a cat needs you (Bubble, Spin, Alarm). This menu stays open so you can try things.
 - **Trails:** six stripes of 3px in the cat's own colours. `star`, `fiesta`, `dub` and `pirate` use a picture. `balloon` and `sad` have none.
 - **Moves:** all native. Bob, hop, breathe, trail, twinkle and pulses are `.loop()`; the crossing, the portals and the spin are `.frames()`. No timer draws frames.
 
@@ -103,7 +102,7 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 - A working agent's cat crosses the sky with its trail (if it has one), leaves on the right and comes back on the left; an idle one breathes in place.
 - It starts from its spot, carries on from where it is dropped, and stays where it is when its agent stops.
 - With Portals on, the orange one opens only as a cat arrives and the blue one only as it comes out.
-- Each of the four alerts shows for a blocked agent, and a click on the cat, the bubble or the bar focuses it.
+- Each of the three alerts shows for a blocked agent, and a click on the cat, the bubble or the bar focuses it.
 - Clicking a cat focuses its agent. Dragging moves it, and it is still there after switching layouts and back.
 - Rolling a cat changes it in the sky and in the sidebar together.
 - Each of the eight positions in the sky menu shows exactly one sky.
