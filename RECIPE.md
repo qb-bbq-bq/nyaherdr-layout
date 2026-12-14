@@ -72,7 +72,7 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 - **Commands in the sky:** `agent.focus`, `layout.show`, `layout.hide`, `layout.resize`, `layout.set`.
 - **Saved state:** shared `nyan.cats` (per agent: cat, x, y) and `nyan.fly` (per agent: flies until).
 - **Programs:** the sky runs none. The sidebar, as in `sheet-side`, runs `git rev-parse`, `git symbolic-ref` and `git rev-list`, and Herdr's command line (`hc`) for machines, spaces and pinning.
-- **Themes, optional:** `themes/tokyo-night.json` and `themes/nyan-sunset.json`. The layout names no theme, so it follows the person's own until they pick one.
+- **Themes, optional:** `tokyo-night`, `nyan-sunset`, `one-dark-night` and `one-dark-dusk`, in `themes/`. The two One Dark ones keep Atom One Dark's six text colours and change the background, greys and outline. The layout names no theme, so it follows the person's own until they pick one.
 - **Art:** `cats/*.png` are first frames of the GIFs on nyan.cat, all at one scale. Nyan Cat belongs to Chris Torres. `bg/*.png` are drawn by `bg/make.py` (Python with numpy and Pillow; not needed to run the layout).
 
 ## Watch out
@@ -94,5 +94,5 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 - Clicking a cat focuses its agent. Dragging moves it, and it is still there after switching layouts and back.
 - Rolling a cat changes it in the sky and in the sidebar together.
 - Each of the eight positions in the sky menu shows exactly one sky.
-- If the themes were copied, both show in the theme menu and `herdr-app status` lists no errors with either one on.
+- If the themes were copied, all four show in the theme menu and `herdr-app status` lists no errors with any of them on.
 - The Files panel stays as it was when the sky is changed.

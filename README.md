@@ -31,14 +31,18 @@ Then press `ctrl-shift-l` until "Herdr + Nyan" shows.
 
 ## Themes
 
-The layout keeps the theme you already use. Two that suit it come along; pick one in Herdr's theme menu:
+The layout keeps the theme you already use. Four that suit it come along; pick one in Herdr's theme menu:
 
 | Theme | Look |
 |---|---|
 | `tokyo-night` | calm blue-grey, blue outline |
 | `nyan-sunset` | deep purple, orange outline, from the sunset behind the agents list |
+| `one-dark-night` | Atom One Dark's colours on the cat sky's navy, blue outline |
+| `one-dark-dusk` | Atom One Dark's colours on soft slate-purple, purple outline |
 
-![Tokyo Night and Nyan Sunset](themes.png)
+![The four themes](themes.png)
+
+Top: `tokyo-night`, `nyan-sunset`. Bottom: `one-dark-night`, `one-dark-dusk`.
 
 ## Good to know
 
