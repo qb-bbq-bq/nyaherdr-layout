@@ -8,25 +8,37 @@ A [Herdr](https://herdr.dev) layout where every agent is a Nyan Cat. A working a
 
 **Ask your agent.** Paste this to any agent running inside Herdr:
 
-> Add the Herdr layout from https://github.com/qb-bbq-bq/nyaherdr-layout
+> Add the Herdr layout from https://github.com/qb-bbq-bq/nyaherdr-layout, and copy its `themes/` files too
 
-**Or by hand.** Copy these three into Herdr's home folder, `~/.config/herdr-app` (Windows: `%USERPROFILE%\.config\herdr-app`):
+**Or by hand.** Copy these into Herdr's home folder, `~/.config/herdr-app` (Windows: `%USERPROFILE%\.config\herdr-app`):
 
 | From this repo | To |
 |---|---|
 | `layouts/nyan.json` | `layouts/` |
 | `mods/nyan/` | `mods/` |
 | `mods/nyan-side/` | `mods/` |
+| `themes/*.json` (optional) | `themes/` |
 
 Then press `ctrl-shift-l` until "Herdr + Nyan" shows.
 
-**Remove:** switch to another layout with `ctrl-shift-l`, then delete those three.
+**Remove:** switch to another layout with `ctrl-shift-l`, then delete those files.
 
 ## Use
 
 - Click a cat to jump to its agent. Drag it to move it.
 - Right-click a cat: roll a random cat, fly for 5 seconds, or pick one of 34.
 - Right-click the empty sky: where it sits, how tall it is, and which sky shows.
+
+## Themes
+
+The layout keeps the theme you already use. Two that suit it come along; pick one in Herdr's theme menu:
+
+| Theme | Look |
+|---|---|
+| `tokyo-night` | calm blue-grey, blue outline |
+| `nyan-sunset` | deep purple, orange outline, from the sunset behind the agents list |
+
+![Tokyo Night and Nyan Sunset](themes.png)
 
 ## Good to know
 
