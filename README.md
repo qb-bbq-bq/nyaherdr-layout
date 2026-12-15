@@ -29,7 +29,7 @@ Then press `ctrl-shift-l` until "Herdr + Nyan" shows.
 
 - Click a cat to jump to its agent. Drag it to move it; a flying cat carries on from where you drop it.
 - Right-click a cat: roll a random cat, fly for 5 seconds, set its speed (Random, or 60 to 150 in tens), or pick one of 34.
-- Right-click the empty sky: where it sits, how tall it is, which sky shows, whether cats move (Off, On, Portals), and what a cat does when its agent needs you.
+- Right-click the empty sky: where it sits, how tall it is, which sky shows, whether cats move (Off, On, Portals), whose cats show (this space's, or every space's, each tagged with its space's dot or letter), and what a cat does when its agent needs you.
 
 ### When a cat needs you
 

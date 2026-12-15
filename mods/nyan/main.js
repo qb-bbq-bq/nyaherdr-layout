@@ -1,4 +1,4 @@
-// A small sky above the Files panel: one cat per agent in the shown space, each at its own spot.
+// A small sky above the Files panel: one cat per agent in the shown space (or in every space: "nyan.all"), each at its own spot.
 // Working = the cat flies: from where it is (its spot, or where it was dropped) it crosses the sky to the right,
 // trail waving, and comes back in from the left. It gets a random speed when it takes off, unless its menu set one.
 // When it stops working it stays where it is and breathes (a slow, small bob).
@@ -7,17 +7,20 @@
 // value "nyan.cats" (the sidebar rows read the same cats); "nyan.fly" holds until when a cat flies on request;
 // "nyan.alert" = how a cat asks for you when its agent is blocked (bubble, spin, alarm);
 // "nyan.portals" = false: flying cats slide off the edge instead of going through portals;
-// "nyan.still" = true keeps every cat in place (a working one bobs there with its trail).
+// "nyan.still" = true keeps every cat in place (a working one bobs there with its trail);
+// "nyan.all" = true shows the cats of every space, each tagged at its right with its space's mark from the sidebar.
 // Right-click the empty sky for where it sits, how tall it is, which sky shows, whether cats move and how they ask for you. The layout holds one sky block per place
 // (nyan-<place>-<top|bottom>, each told its own name in props.at); the menu shows one and hides the rest.
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, closeOverlay, layout, openOverlay, props, run, setShared, settings, shared, spaces, theme } from "herdr";
+import { agents, closeOverlay, layout, layoutOptions, openOverlay, props, run, setShared, settings, shared, spaces, theme } from "herdr";
 import { CATS, inkOn, pickCat } from "./cats.js";
 
 const BODY = 28; // a plain cat's height, px; hats and balloons make some pictures taller
 const CELL_W = 124, CELL_H = 40; // room for a plain cat with its trail; automatic spots use one cell each
 const FLY_MS = 5000;
+// The spaces list's strong colours under a letter (mods/nyan-side/spaces.js); a mod cannot import another mod's file.
+const STRONG = { ansi6: "#1b8a7e", ansi3: "#c8653a", ansi4: "#3f74d9", ansi5: "#7461e0", ansi2: "#2f8f55", ansi1: "#c24f84" };
 const hash = (s, seed = 7) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, seed);
 const PLACES = [["spaces", "Spaces list"], ["terminal", "Terminal"], ["panel", "Files panel"], ["wide", "Terminal and Files"]]; // left to right
 const bgPicture = (name) => ({ image: `mods/nyan/bg/${name}.png`, fit: "cover" });
@@ -226,10 +229,11 @@ export default class Nyan extends View {
         .loop("top", i % 2 ? { from: top + 6, to: top + 9, period: 420 } : { from: top + 9, to: top + 6, period: 420 })));
   }
 
-  cat({ a, name, x, y, w, h, tw, flying, held }, t) {
+  cat({ a, name, x, y, w, h, tw, flying, held, tag }, t) {
     const alert = this.alertOf({ a, flying, held });
     const lift = Math.max(0, -HOP.to - y); // at the top of the sky it hops from a little lower
-    const mark = a.status === "blocked" && !alert ? ["!", t.blocked] : a.status === "done" ? ["✓", t.done] : null;
+    const mark = a.status === "blocked" && !alert ? ["!", t.blocked] : null;
+    const DONE_W = 46, doneFits = x + tw + w + 2 + DONE_W <= this.size.width; // else it goes on the cat's other side
     return div().id(`cat-${a.address}`).absolute().left(x + tw).top(y).w(w + 10).h(h + 6)
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
@@ -243,7 +247,16 @@ export default class Nyan extends View {
       // ponytail: bob only (Herdr runs it natively, no timer). Real leg/tail frames = stacked PNGs + a timer, if wanted.
       .child(alert === "spin" ? this.spinner(a.address, name, w, h) : image(`mods/nyan/cats/${name}.png`).absolute().left(0).w(w).h(h)
         .loop("top", alert ? { ...HOP, from: HOP.from + lift, to: HOP.to + lift } : flying ? { from: 0, to: 5, period: 420 } : { from: 2, to: 4, period: 2600 }))
-      .when(!!mark, (el) => el.child(div().absolute().left(w + 1).top(0).text_size(12).font_semibold().text_color(mark[1]).child(mark[0])));
+      .when(!!mark, (el) => el.child(div().absolute().left(w + 1).top(0).text_size(12).font_semibold().text_color(mark[1]).child(mark[0])))
+      // Finished: a "Done" pill in the done colour, pulsing slowly until the agent is looked at.
+      .when(a.status === "done", (el) => el.child(h_flex().absolute().left(doneFits ? w + 2 : -DONE_W - 2).top(0).w(DONE_W).h(15).rounded(7)
+        .items_center().justify_center().bg(t.done).text_color(inkOn(t.done)).text_size(10).font_bold().child("✓ Done")
+        .loop("opacity", { from: 0.55, to: 1, period: 1400 })))
+      // Its space's mark, as the spaces list draws it: a colour dot, or the letter on its colour.
+      .when(!!tag, (el) => el.child(tag.letter
+        ? h_flex().absolute().left(w + 1).top(h - 8).size(12).rounded(3).bg(tag.fill).items_center().justify_center()
+            .text_size(8).font_bold().text_color(inkOn(tag.fill)).child(tag.letter)
+        : div().absolute().left(w + 2).top(h - 5).size(7).rounded_full().bg(tag.fill)));
   }
 
   /** The alert picked in the sky's menu. */
@@ -346,6 +359,8 @@ export default class Nyan extends View {
         setShared("nyan.still", v === "off");
         if (v !== "off") setShared("nyan.portals", v === "portals");
       }))
+      .child(heading("Cats shown"))
+      .child(labels("all", [["space", "This space"], ["all", "All spaces"]], shared("nyan.all") ? "all" : "space", (v) => setShared("nyan.all", v === "all")))
       .child(heading("When a cat needs you"))
       .child(labels("alert", ALERTS, this.alertPicked(), (v) => setShared("nyan.alert", v)));
   }
@@ -403,7 +418,13 @@ export default class Nyan extends View {
       this.wake = next;
       cx.timer.after(next - now + 30, (cx) => cx.notify());
     }
-    this.placed = this.spots(agents().filter((a) => a.space === shown), picks)
+    const all = !!shared("nyan.all"), colours = shared("space.colors") ?? {}, letters = layoutOptions().space_marks === "letter";
+    const tags = new Map(all ? spaces().map((sp) => { // ponytail: the letter is the name's first code point; a joined emoji shows its first part
+      const c = colours[sp.id] ?? "ansi6", hex = /^#[0-9a-f]{6}$/i.test(c);
+      return [sp.id, { fill: hex ? c : letters ? STRONG[c] ?? STRONG.ansi6 : t[c] ?? t.ansi6, letter: letters && ([...sp.name][0]?.toUpperCase() ?? "?") }];
+    }) : []);
+    this.placed = this.spots(agents().filter((a) => all || a.space === shown), picks)
+      .map((s) => ({ ...s, tag: tags.get(s.a.space) }))
       .map((s) => ({ ...s, flying: s.a.status === "working" || fly[s.a.address] > now }))
       .map((s) => ({ ...s, moves: s.flying && !s.held && !shared("nyan.still") }));
     const n = Math.ceil((width + LANE) / STEP);
@@ -424,7 +445,7 @@ export default class Nyan extends View {
       cx.notify();
     };
     return div().id("sky").relative().size_full().overflow_hidden()
-      .on_mouse_down("right", () => openOverlay({ mod: "nyan", kind: "popup", at: "pointer", width: 220, height: 326, props: { menu: "sky", at: props()?.at } }))
+      .on_mouse_down("right", () => openOverlay({ mod: "nyan", kind: "popup", at: "pointer", width: 220, height: 379, props: { menu: "sky", at: props()?.at } }))
       .on_window_mouse_move((e, cx) => {
         const d = this.drag;
         if (!d) return;

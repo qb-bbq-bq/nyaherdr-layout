@@ -24,7 +24,7 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 |---|---|---|
 | working | crosses the sky to the right at 60 to 150px a second, bobbing 5px every 420ms, with a trail that waves in four pieces and fades away from the cat; comes back in on the left | cat bobs, spinner |
 | blocked | one of three alerts, below | solid `blocked` badge "Needs you" (`!` when sorted by priority) and a 2px outline pulsing every 2000ms |
-| done | breathes (2px every 2600ms), with a `✓` in the `done` colour | filled dot |
+| done | breathes (2px every 2600ms), with a 46x15 pill "✓ Done" filled with the `done` colour beside it, pulsing every 1400ms | filled dot |
 | idle | breathes, no mark | hollow dot |
 
 - **Alerts for a blocked agent** (`nyan.alert`):
@@ -38,7 +38,7 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 - **Click a cat:** focuses its agent. **Click a row:** focuses its pane.
 - **Drag a cat:** moves it; a flying one flies on from there. Dropped on another cat, it moves to the nearest free place.
 - **Right-click a cat:** "Roll a random cat" (never one another agent shows, while any is free), "Fly for 5 seconds", Speed (Random, −, +), or "Pick a cat" from a grid. Random rolls a speed at once and leaves later flights random; − and + go by 10 and are kept.
-- **Right-click the empty sky:** Position (eight small window icons), Height (Small 90, Medium 140, Large 220), Sky (Off, Stars, Nyan blue), Cats move (Off, On, Portals), When a cat needs you (Bubble, Spin, Alarm). This menu stays open so you can try things.
+- **Right-click the empty sky:** Position (eight small window icons), Height (Small 90, Medium 140, Large 220), Sky (Off, Stars, Nyan blue), Cats move (Off, On, Portals), Cats shown (This space, All spaces), When a cat needs you (Bubble, Spin, Alarm). This menu stays open so you can try things.
 - **Trails:** six stripes of 3px in the cat's own colours. `star`, `fiesta`, `dub` and `pirate` use a picture. `balloon` and `sad` have none.
 - **Moves:** all native. Bob, hop, breathe, trail, twinkle and pulses are `.loop()`; the crossing, the portals and the spin are `.frames()`. No timer draws frames.
 
@@ -76,7 +76,7 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 - **Shipped mods used:** `sheet-tabs`, `sheet-pane`, `files`, `changes`, and icons from `workspace-chrome`.
 - **`herdr` functions in the sky:** `agents`, `spaces`, `layout`, `props`, `run`, `shared`, `setShared`, `settings`, `theme`, `openOverlay`, `closeOverlay`.
 - **Commands in the sky:** `agent.focus`, `layout.show`, `layout.hide`, `layout.resize`, `layout.set`.
-- **Saved state:** shared `nyan.cats` (per agent: cat, x, y, speed, auto), `nyan.fly` (per agent: flies until), `nyan.still`, `nyan.portals` and `nyan.alert`.
+- **Saved state:** shared `nyan.cats` (per agent: cat, x, y, speed, auto), `nyan.fly` (per agent: flies until), `nyan.still`, `nyan.portals`, `nyan.all` and `nyan.alert`.
 - **Programs:** the sky runs none. The sidebar, as in `sheet-side`, runs `git rev-parse`, `git symbolic-ref` and `git rev-list`, and Herdr's command line (`hc`) for machines, spaces and pinning.
 - **Themes, optional:** `tokyo-night`, `nyan-sunset`, `one-dark-night` and `one-dark-dusk`, in `themes/`. The two One Dark ones keep Atom One Dark's six text colours and change the background, greys and outline. The layout names no theme, so it follows the person's own until they pick one.
 - **Art:** `cats/*.png` are first frames of the GIFs on nyan.cat, all at one scale. Nyan Cat belongs to Chris Torres. `cats/spin/*.png` are each cat at 12 angles in one strip, made by `cats/make_spin.py`. `portal/*.png` are our own drawing in the style of the Portal games, made by `portal/make.py`. `bg/*.png` are drawn by `bg/make.py`. The scripts run from `mods/nyan`, need Python with Pillow (and numpy for `bg`), and are not needed to run the layout.
