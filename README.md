@@ -4,6 +4,8 @@ A [Herdr](https://herdr.dev) layout where every agent is a Nyan Cat. A working a
 
 ![Herdr + Nyan](preview.png)
 
+Twelve agents, twelve cats. The sky sits in one of eight places at a time. Big picture: below the terminal. Small ones: above the terminal and Files, above the Files panel, and below the spaces list.
+
 ## Install
 
 **Ask your agent.** Paste this to any agent running inside Herdr:

@@ -4,7 +4,7 @@ Herdr's default window with a night sky in it. The spaces and agents lists sit o
 
 ![Herdr + Nyan](preview.png)
 
-(The text in the picture is masked with grey bars; the real window shows text there. It is shown with the `nyan-sunset` theme.)
+(Twelve demo agents, with the `nyan-sunset` theme. The big picture has the sky below the terminal, as shipped. The small ones have it above the terminal and Files, above the Files panel and below the spaces list; in the last two the sky is Large and the panel or sidebar is widened, so that all twelve cats fit.)
 
 ## What you see
 
