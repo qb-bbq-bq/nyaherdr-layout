@@ -292,29 +292,6 @@
                 "color": "border"
               },
               "radius": 8
-            },
-            {
-              "id": "agents",
-              "type": "block",
-              "content": {
-                "mod": "nyan-side",
-                "props": {
-                  "part": "agents"
-                }
-              },
-              "size": {
-                "weight": 1
-              },
-              "min": 90,
-              "background": {
-                "image": "mods/nyan/bg/sunset.png",
-                "fit": "cover"
-              },
-              "border": {
-                "width": 1,
-                "color": "border"
-              },
-              "radius": 8
             }
           ],
           "padding": [

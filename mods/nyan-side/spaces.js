@@ -81,7 +81,8 @@ const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().r
   .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
   .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
 
-const colorFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)
+// A space's colour as #rrggbb, for tints: the row fills in the list take it with an alpha added.
+export const colorFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)
   ? color : t[color ?? DEFAULT_COLOR] ?? t[DEFAULT_COLOR];
 
 // Keep the whole leading emoji in the avatar (same rule in spaces and picker).
@@ -129,6 +130,9 @@ export class SpaceList {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    // Spaces whose agents are hidden. ponytail: ids of closed spaces are never removed; a few bytes each.
+    try { this.closed = new Set(JSON.parse(localStorage.getItem("spaces.folded") ?? "[]")); } catch { this.closed = new Set(); }
+    this.agentOrder = []; // agents' addresses in the order the list shows them
     if (checking()) return;
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
@@ -407,14 +411,21 @@ export class SpaceList {
     return out.filter(r => this.shown.has(r.w.id));
   }
 
-  // The rows, under a header per machine once one isn't this computer.
-  grouped(t, collapsed, sp, ms, colors) {
+  // The rows, under a header per machine once one isn't this computer. `under`: space id -> its agents
+  // ({ count, order, rows(tint, indent) }, see AgentList.bySpace); they follow their space's row unless it is folded.
+  grouped(t, collapsed, sp, ms, colors, under) {
     const rows = this.ordered(sp, ms);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
-    const draw = r => {
+    this.agentOrder = [];
+    const draw = r => { // a space's row, then its agents' rows
       const fill = markFill(t, colors[r.w.id]);
-      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
+      if (collapsed) return [this.compact(r, t, fill)];
+      const hex = colorFill(t, colors[r.w.id]), tint = /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#888888";
+      const mine = under.get(r.w.id), open = !this.closed.has(r.w.id);
+      if (mine) this.agentOrder.push(...mine.order);
+      return [this.row(r, t, fill, fromIndex, sp, tint, mine, open), ...(mine && open ? mine.rows(tint, r.tree ? 38 : 16) : [])];
     };
+    const count = drawn => drawn.reduce((n, d) => n + d.length, 0);
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
@@ -428,8 +439,9 @@ export class SpaceList {
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
-      this.activeAt = rows.findIndex(r => r.w.active);
-      return rows.map(draw);
+      const drawn = rows.map(draw), at = rows.findIndex(r => r.w.active);
+      this.activeAt = at < 0 ? -1 : count(drawn.slice(0, at));
+      return drawn.flat();
     }
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
@@ -486,9 +498,10 @@ export class SpaceList {
             .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
-      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
+      const drawn = folded ? [] : mine.map(draw);
+      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? drawn.flat() : [loading(m) ? loadingRow(m) : cell(empty)])];
       const first = folded ? -1 : mine.findIndex(r => r.w.active);
-      if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
+      if (first >= 0) this.activeAt = before + 1 + guidance.length + count(drawn.slice(0, first));
       before += items.length;
       return items;
     });
@@ -523,7 +536,9 @@ export class SpaceList {
       .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, g, tree }, t, fill, fromIndex, sp) {
+  // tint: the space's colour; the row is filled with it, faint, stronger under the pointer and strongest for the shown space.
+  // mine: its agents (see grouped), open: whether they show.
+  row({ w, i, g, tree }, t, fill, fromIndex, sp, tint, mine, open) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
@@ -535,8 +550,9 @@ export class SpaceList {
       .flex_none()
       .justify_center()
       .rounded(7)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .mt(3)
+      .bg(tint + (on ? "7a" : "38"))
+      .hover((s) => s.bg(tint + (on ? "99" : "5c")))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -577,7 +593,20 @@ export class SpaceList {
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .when(w.status === "blocked" || w.status === "done", el => el.child(div().flex_none().text_size(10).text_color(tone(t, w.status)).child("\u25cf")))
+          .when(Boolean(mine), el => el.child(h_flex().id(`space-fold-${w.id}`).flex_none().h(18).px(3).gap(2).items_center().rounded(4)
+            .text_size(11.5).text_color(t.dim).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
+            .tooltip(open ? "Hide agents" : "Show agents")
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // not a press on the row: no select, no drag
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              if (open) this.closed.add(w.id); else this.closed.delete(w.id);
+              this.save("spaces.folded", [...this.closed]);
+              cx.notify();
+            })
+            .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11))
+            .when(!open, btn => btn.child(String(mine.count))))),
       );
   }
 
@@ -603,7 +632,7 @@ export class SpaceList {
       .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
-  rows(t, collapsed, sp) {
+  rows(t, collapsed, sp, under = new Map()) {
     const ms = machines();
     const colors = { ...(shared("space.colors") ?? {}) };
     let changed = false;
@@ -628,6 +657,6 @@ export class SpaceList {
       changed = true;
     }
     if (changed) setShared("space.colors", colors);
-    return this.grouped(t, collapsed, sp, ms, colors);
+    return this.grouped(t, collapsed, sp, ms, colors, under);
   }
 }

@@ -1,6 +1,6 @@
 # Herdr + Nyan
 
-A [Herdr](https://herdr.dev) layout where every agent is a Nyan Cat. A working agent's cat flies across the sky, in through an orange portal and out of a blue one. An idle one just breathes. One that needs you makes sure you notice.
+A [Herdr](https://herdr.dev) layout where every agent is a Nyan Cat. A working agent's cat flies across the sky, in through an orange portal and out of a blue one. An idle one just breathes, and shrinks if it idles for long. One that needs you makes sure you notice.
 
 ![Herdr + Nyan](preview.png)
 
@@ -54,7 +54,7 @@ The layout keeps the theme you already use. Four that suit it come along; pick o
 | Theme | Look |
 |---|---|
 | `tokyo-night` | calm blue-grey, blue outline |
-| `nyan-sunset` | deep purple, orange outline, from the sunset behind the agents list |
+| `nyan-sunset` | deep purple, orange outline, from the sunset at the foot of the sidebar's list |
 | `one-dark-night` | Atom One Dark's colours on the cat sky's navy, blue outline |
 | `one-dark-dusk` | Atom One Dark's colours on soft slate-purple, purple outline |
 

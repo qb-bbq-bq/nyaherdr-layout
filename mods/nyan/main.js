@@ -8,10 +8,11 @@
 // "nyan.alert" = how a cat asks for you when its agent is blocked (bubble, spin, alarm);
 // "nyan.portals" = false: flying cats slide off the edge instead of going through portals;
 // "nyan.still" = true keeps every cat in place (a working one bobs there with its trail);
-// "nyan.all" = true shows the cats of every space, each tagged at its right with its space's mark from the sidebar.
+// "nyan.all" = true shows the cats of every space, each tagged at its right with its space's mark from the sidebar:
+// the shown space's cats glow in its colour, the others are faint unless they need you or have finished.
 // Right-click the empty sky for where it sits, how tall it is, which sky shows, whether cats move and how they ask for you. The layout holds one sky block per place
 // (nyan-<place>-<top|bottom>, each told its own name in props.at); the menu shows one and hides the rest.
-import { View, div, image } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, closeOverlay, layout, layoutOptions, openOverlay, props, run, setShared, settings, shared, spaces, theme } from "herdr";
 import { CATS, inkOn, pickCat } from "./cats.js";
@@ -22,15 +23,19 @@ const FLY_MS = 5000;
 // The spaces list's strong colours under a letter (mods/nyan-side/spaces.js); a mod cannot import another mod's file.
 const STRONG = { ansi6: "#1b8a7e", ansi3: "#c8653a", ansi4: "#3f74d9", ansi5: "#7461e0", ansi2: "#2f8f55", ansi1: "#c24f84" };
 const hash = (s, seed = 7) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, seed);
-const PLACES = [["spaces", "Spaces list"], ["terminal", "Terminal"], ["panel", "Files panel"], ["wide", "Terminal and Files"]]; // left to right
+const PLACES = [["spaces", "Sidebar list"], ["terminal", "Terminal"], ["panel", "Files panel"], ["wide", "Terminal and Files"]]; // left to right
 const bgPicture = (name) => ({ image: `mods/nyan/bg/${name}.png`, fit: "cover" });
-// Sky: [behind the spaces list, behind the agents list, the cat sky's plain colour]
-const SKY = { off: [null, null, null], stars: [bgPicture("stars"), bgPicture("sunset"), "#0a0f26"], nyan: [bgPicture("nyan"), bgPicture("nyan"), "#0f4d8f"] };
+// Sky: [behind the sidebar's list, the cat sky's plain colour]. With the stars, the list draws a sunset at its own bottom.
+const SKY = { off: [null, null], stars: [bgPicture("stars"), "#0a0f26"], nyan: [bgPicture("nyan"), "#0f4d8f"] };
 const SIDES = [["top", "Above"], ["bottom", "Below"]];
 const ALERTS = [["bubble", "Bubble"], ["spin", "Spin"], ["alarm", "Alarm"]];
 const PORTAL = { w: 27, frames: 8, in: 16 }; // one frame's width (a multiple of STEP), frames in portal/*.png, how far inside the edge it stands
 const HOP = { from: 4, to: -9, period: 700 }; // a cat that needs you
 const HEIGHTS = [[90, "Small"], [140, "Medium"], [220, "Large"]];
+const SKY_ROWS = ["Height", "Sky", "Cats move", "Cats shown", "Needs you"]; // the sky menu's one-line settings, under Position
+const SKY_MENU = { width: 320, height: 106 + 32 * SKY_ROWS.length }; // padding, the Position block, then 28 px a row and 4 between
+const GLOW = 6; // room around the cat in cats/glow/*.svg (see make_glow.py)
+const FAR = 0.35; // how faint another space's cat is
 // Still stars: [x, y] as fractions of the sky, size in px, colour. Drawn here, at real size, whatever the sky's shape.
 const STARS = Array.from({ length: 40 }, (_, i) => [(i * 0.618034 + 0.03) % 1, (i * 0.754878 + 0.11) % 1, i % 7 ? 1 : 2, // an even, unrepeating spread
   ["#ffffff", "#ffffff", "#9fb4ff", "#ffe9a8", "#5b6aa8"][i % 5]]);
@@ -41,6 +46,7 @@ const clamp = (v, lo, hi) => Math.min(Math.max(hi, lo), Math.max(lo, v));
 const dims = (name) => ({ name, w: CATS[name].w, h: CATS[name].h, tw: CATS[name].trailPic ?? Math.round(Math.min(CATS[name].w, 45) * 1.5) });
 // Flying is native, with no timer: an invisible text in front of the cat grows by one space per frame (.frames)
 // and pushes it along, then starts over. Herdr 0.1.21's .transition() only jumps and .loop() only swings back.
+const NAP = 15 * 60e3, SMALL = [1, 0.8, 0.6]; // an idle cat shrinks one size every NAP ms
 const STEP = 3; // px per frame: one 5 px JetBrains Mono space
 // Speeds in px a second, in tens.
 const SPEED = { min: 60, max: 150, step: 10, usual: 90, random: () => 60 + 10 * Math.floor(Math.random() * 10) };
@@ -57,6 +63,8 @@ export default class Nyan extends View {
     this.lanes = new Map(); // flying agent's address -> its crossing: { n, speed, ms, k, clock }
     this.takeoffs = new Map(); // address -> a crossing about to start: { n, speed, ms, id, clock (once read: step j at a time) }
     this.rolled = props()?.speed;
+    try { this.idle = new Map(Object.entries(JSON.parse(localStorage.getItem("nyan.idle") ?? "{}"))); } // address -> idle since
+    catch { this.idle = new Map(); }
     this.menu = props()?.menu ?? null; // set when this copy is a right-click menu: an agent's address, or "sky"
   }
 
@@ -96,11 +104,14 @@ export default class Nyan extends View {
   }
 
   /** A spot per agent: each starts at its own cell (from its address) and takes the next free one if taken. */
-  spots(list, picks) {
+  spots(list, picks, rank = () => 0) {
     const { width, height } = this.size;
     const cols = Math.max(1, Math.floor(width / CELL_W)), rows = Math.max(1, Math.floor(height / CELL_H));
     const cw = width / cols, ch = height / rows, taken = new Set(), out = [];
-    for (const a of list.slice(0, cols * rows)) { // ponytail: more agents than cells are not drawn; shrink the cells if that happens
+    // More agents than cells: the lowest ranks keep theirs, in the list's own order so that nobody jumps; the sky says how many are left out.
+    this.more = Math.max(0, list.length - cols * rows);
+    const kept = this.more && new Set([...list].sort((p, q) => rank(p) - rank(q)).slice(0, cols * rows));
+    for (const a of kept ? list.filter((a) => kept.has(a)) : list) {
       const c = dims(pickCat(a.address, picks)), at = picks[a.address];
       const maxX = width - c.tw - c.w, maxY = height - c.h - 6; // the cat picture itself stays inside the sky
       if (this.drag?.moved && this.drag.address === a.address) { out.push({ a, ...c, x: this.drag.x, y: this.drag.y, held: true }); continue; }
@@ -214,13 +225,13 @@ export default class Nyan extends View {
   }
 
   /** One agent's trail. Crossing trails are drawn under the cats that sit still. */
-  trail({ name, x, y, h, tw, flying }) {
+  trail({ name, x, y, h, tw, flying, dim }) {
     const colours = CATS[name].trail, pic = CATS[name].trailPic;
     if (!flying || !(colours || pic)) return null;
     const top = pic ? -6 : h - BODY; // stripes sit behind the body, at the bottom of the picture; a picture trail is full height
     // It waves in time with the cat's bob: four pieces, neighbours moving opposite ways, the piece next to
     // the cat moving with it (native loops).
-    return div().absolute().left(x).top(y).w(tw).h(h + 6).children([0, 1, 2, 3].map((i) =>
+    return div().absolute().left(x).top(y).w(tw).h(h + 6).opacity(dim ? FAR : 1).children([0, 1, 2, 3].map((i) =>
       (pic // a picture trail: each piece is a window onto its quarter of the picture
         ? div().absolute().left(Math.round(i * tw / 4)).w(Math.ceil(tw / 4)).h(h).overflow_hidden()
             .child(image(`mods/nyan/cats/${name}-trail.png`).absolute().left(-Math.round(i * tw / 4)).top(0).w(tw).h(h))
@@ -229,12 +240,14 @@ export default class Nyan extends View {
         .loop("top", i % 2 ? { from: top + 6, to: top + 9, period: 420 } : { from: top + 9, to: top + 6, period: 420 })));
   }
 
-  cat({ a, name, x, y, w, h, tw, flying, held, tag }, t) {
+  cat({ a, name, x, y, w, h, tw, flying, held, tag, dim, glow, k = 1 }, t) {
+    const g = Math.round(GLOW * k); // the glow shrinks with the cat
     const alert = this.alertOf({ a, flying, held });
     const lift = Math.max(0, -HOP.to - y); // at the top of the sky it hops from a little lower
     const mark = a.status === "blocked" && !alert ? ["!", t.blocked] : null;
     const DONE_W = 46, doneFits = x + tw + w + 2 + DONE_W <= this.size.width; // else it goes on the cat's other side
-    return div().id(`cat-${a.address}`).absolute().left(x + tw).top(y).w(w + 10).h(h + 6)
+    const bob = alert ? { ...HOP, from: HOP.from + lift, to: HOP.to + lift } : flying ? { from: 0, to: 5, period: 420 } : { from: 2, to: 4, period: 2600 };
+    return div().id(`cat-${a.address}`).absolute().left(x + tw).top(y).w(w + 10).h(h + 6).opacity(dim ? FAR : 1)
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
         openOverlay({ mod: "nyan", kind: "popup", at: "pointer", width: 296, height: 294, props: { menu: a.address, speed: this.speeds.get(a.address) } });
@@ -244,9 +257,12 @@ export default class Nyan extends View {
         // grab: where on the cat it was pressed. A flying cat's place is known only to Herdr, so the drag works from the pointer.
         this.drag = { address: a.address, from: e.position, grab: e.local_position ?? { x: w / 2, y: h / 2 }, x, y, tw, w, h, moved: false };
       })
+      // In the shown space, among every space's cats: an outline and glow in the space's colour behind it, bobbing with it.
+      .when(!!glow && alert !== "spin", (el) => el.child(svg(`mods/nyan/cats/glow/${name}.svg`).text_color(glow).absolute().left(-g).w(w + 2 * g).h(h + 2 * g)
+        .opacity(a.status === "idle" && !flying ? 0.5 : 1) // an idle cat's glow is softer
+        .loop("top", { ...bob, from: bob.from - g, to: bob.to - g })))
       // ponytail: bob only (Herdr runs it natively, no timer). Real leg/tail frames = stacked PNGs + a timer, if wanted.
-      .child(alert === "spin" ? this.spinner(a.address, name, w, h) : image(`mods/nyan/cats/${name}.png`).absolute().left(0).w(w).h(h)
-        .loop("top", alert ? { ...HOP, from: HOP.from + lift, to: HOP.to + lift } : flying ? { from: 0, to: 5, period: 420 } : { from: 2, to: 4, period: 2600 }))
+      .child(alert === "spin" ? this.spinner(a.address, name, w, h) : image(`mods/nyan/cats/${name}.png`).absolute().left(0).w(w).h(h).loop("top", bob))
       .when(!!mark, (el) => el.child(div().absolute().left(w + 1).top(0).text_size(12).font_semibold().text_color(mark[1]).child(mark[0])))
       // Finished: a "Done" pill in the done colour, pulsing slowly until the agent is looked at.
       .when(a.status === "done", (el) => el.child(h_flex().absolute().left(doneFits ? w + 2 : -DONE_W - 2).top(0).w(DONE_W).h(15).rounded(7)
@@ -312,9 +328,9 @@ export default class Nyan extends View {
   /** Sets the sky behind the two sidebar lists and the cat sky. A layout edit (layout.set), so Herdr keeps it. */
   setSky(value) {
     const tree = JSON.parse(JSON.stringify(layout()));
-    const [spacesBg, agentsBg, flat] = SKY[value];
+    const [spacesBg, flat] = SKY[value];
     const put = (id, bg) => { const n = findNode(tree, id); if (n) { if (bg == null) delete n.background; else n.background = bg; } };
-    put("spaces", spacesBg); put("agents", agentsBg);
+    put("spaces", spacesBg);
     SKIES.forEach((id) => put(id, flat)); // the cat sky is plain: a stretched picture shows its dither. The mod draws the stars.
     run("layout.set", { layout: tree });
   }
@@ -332,37 +348,36 @@ export default class Nyan extends View {
       this.at = [p, s];
       cx.notify();
     };
-    const heading = (label) => div().px(4).pt(6).pb(3).flex_none().text_size(11).text_color(t.dim).child(label);
-    const group = () => h_flex().flex_none().p(2).gap(2).rounded(6).bg(t.surface);
+    const group = () => h_flex().p(2).gap(2).rounded(6).bg(t.surface);
     const segment = (id, on, act) => h_flex().id(id).flex_1().h(24).items_center().justify_center().rounded(4)
       .when(on, (el) => el.bg(t.selected)).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.hover)).cursor_pointer()
       .on_click((_e, cx) => act(cx));
     // A small window: sidebar on the left, terminal in the middle, Files panel on the right; the filled part is the cat sky.
     const icon = (p, s, on) => {
       const [x, w] = { spaces: [0, 6], terminal: [7, 10], panel: [18, 6], wide: [7, 17] }[p];
-      const y = s === "top" ? 0 : p === "spaces" ? 6 : 11;
+      const y = s === "top" ? 0 : 11;
       return div().relative().w(26).h(18).flex_none().rounded(2).border(1).border_color(on ? t.foreground : t.muted)
         .child(div().absolute().left(x).top(y).w(w).h(5).bg(on ? t.accent : t.muted));
     };
     const labels = (name, list, current, act) => group().children(list.map(([value, label]) =>
       segment(`${name}-${value}`, value === current, (cx) => { act(value); cx.notify(); }).child(label)));
-    return v_flex().size_full().p(6).bg(t.popover).text_size(12)
-      .child(heading("Position"))
-      .child(v_flex().flex_none().gap(2).children(SIDES.map(([s, sideLabel]) => group().children(PLACES.map(([p, label]) =>
-        segment(`at-${p}-${s}`, p === place && s === side, (cx) => move(p, s, cx)).tooltip(`${sideLabel} ${label}`).child(icon(p, s, p === place && s === side)))))))
-      .child(heading("Height"))
-      .child(labels("height", HEIGHTS, height, (px) => SKIES.forEach((id) => run("layout.resize", { id, px }))))
-      .child(heading("Sky"))
-      .child(labels("sky", [["off", "Off"], ["stars", "Stars"], ["nyan", "Nyan blue"]], sky, (v) => this.setSky(v)))
-      .child(heading("Cats move"))
-      .child(labels("move", [["off", "Off"], ["on", "On"], ["portals", "Portals"]], shared("nyan.still") ? "off" : shared("nyan.portals") === false ? "on" : "portals", (v) => {
+    const controls = [ // one per SKY_ROWS
+      labels("height", HEIGHTS, height, (px) => SKIES.forEach((id) => run("layout.resize", { id, px }))),
+      labels("sky", [["off", "Off"], ["stars", "Stars"], ["nyan", "Nyan blue"]], sky, (v) => this.setSky(v)),
+      labels("move", [["off", "Off"], ["on", "On"], ["portals", "Portals"]], shared("nyan.still") ? "off" : shared("nyan.portals") === false ? "on" : "portals", (v) => {
         setShared("nyan.still", v === "off");
         if (v !== "off") setShared("nyan.portals", v === "portals");
-      }))
-      .child(heading("Cats shown"))
-      .child(labels("all", [["space", "This space"], ["all", "All spaces"]], shared("nyan.all") ? "all" : "space", (v) => setShared("nyan.all", v === "all")))
-      .child(heading("When a cat needs you"))
-      .child(labels("alert", ALERTS, this.alertPicked(), (v) => setShared("nyan.alert", v)));
+      }),
+      labels("all", [["space", "This space"], ["all", "All spaces"]], shared("nyan.all") ? "all" : "space", (v) => setShared("nyan.all", v === "all")),
+      labels("alert", ALERTS, this.alertPicked(), (v) => setShared("nyan.alert", v)),
+    ];
+    return v_flex().size_full().p(6).bg(t.popover).text_size(12)
+      .child(div().px(4).pt(6).pb(3).flex_none().text_size(11).text_color(t.dim).child("Position"))
+      .child(v_flex().flex_none().gap(2).children(SIDES.map(([s, sideLabel]) => group().flex_none().children(PLACES.map(([p, label]) =>
+        segment(`at-${p}-${s}`, p === place && s === side, (cx) => move(p, s, cx)).tooltip(`${sideLabel} ${label}`).child(icon(p, s, p === place && s === side)))))))
+      .child(v_flex().flex_none().mt(8).gap(4).children(SKY_ROWS.map((label, i) => h_flex().flex_none().items_center().gap(8)
+        .child(div().w(80).flex_none().pl(4).text_size(11).text_color(t.dim).child(label))
+        .child(controls[i].flex_1().min_w(0)))));
   }
 
   /** The menu's speed line: - and + change it by 10 and keep it; Random rolls one now and leaves later flights random. */
@@ -418,14 +433,32 @@ export default class Nyan extends View {
       this.wake = next;
       cx.timer.after(next - now + 30, (cx) => cx.notify());
     }
+    // Idle since when: kept over restarts, and drawn again when the next cat is due to shrink.
+    // ponytail: if Herdr lists no agents for a moment at start, the saved times are lost and the cats count from now.
+    const idle = new Map(agents().filter((a) => a.status === "idle").map((a) => [a.address, this.idle.get(a.address) ?? now]));
+    if (idle.size !== this.idle.size || [...idle.keys()].some((k) => !this.idle.has(k))) {
+      try { localStorage.setItem("nyan.idle", JSON.stringify(Object.fromEntries(idle))); } catch {}
+    }
+    this.idle = idle;
+    const nap = Math.min(...[...idle.values()].flatMap((v) => [v + NAP, v + 2 * NAP]).filter((v) => v > now));
+    if (Number.isFinite(nap) && this.nap !== nap) {
+      this.nap = nap;
+      cx.timer.after(nap - now + 30, (cx) => cx.notify());
+    }
     const all = !!shared("nyan.all"), colours = shared("space.colors") ?? {}, letters = layoutOptions().space_marks === "letter";
     const tags = new Map(all ? spaces().map((sp) => { // ponytail: the letter is the name's first code point; a joined emoji shows its first part
       const c = colours[sp.id] ?? "ansi6", hex = /^#[0-9a-f]{6}$/i.test(c);
-      return [sp.id, { fill: hex ? c : letters ? STRONG[c] ?? STRONG.ansi6 : t[c] ?? t.ansi6, letter: letters && ([...sp.name][0]?.toUpperCase() ?? "?") }];
+      const light = hex ? c : t[c] ?? t.ansi6; // the dot's colour; it also tints the glow
+      return [sp.id, { light, fill: letters && !hex ? STRONG[c] ?? STRONG.ansi6 : light, letter: letters && ([...sp.name][0]?.toUpperCase() ?? "?") }];
     }) : []);
-    this.placed = this.spots(agents().filter((a) => all || a.space === shown), picks)
-      .map((s) => ({ ...s, tag: tags.get(s.a.space) }))
+    const loud = (a) => a.status === "blocked" || a.status === "done";
+    this.placed = this.spots(agents().filter((a) => all || a.space === shown), picks, (a) => (a.space === shown ? 0 : loud(a) ? 1 : 2))
+      .map((s) => ({ ...s, tag: tags.get(s.a.space), glow: all && s.a.space === shown && tags.get(shown)?.light, dim: all && s.a.space !== shown && !loud(s.a) }))
       .map((s) => ({ ...s, flying: s.a.status === "working" || fly[s.a.address] > now }))
+      .map((s) => { // idle for long: smaller, in the same spot
+        const k = s.flying || !idle.has(s.a.address) ? 1 : SMALL[Math.min(2, Math.floor((now - idle.get(s.a.address)) / NAP))];
+        return k === 1 ? s : { ...s, k, w: Math.round(s.w * k), h: Math.round(s.h * k) };
+      })
       .map((s) => ({ ...s, moves: s.flying && !s.held && !shared("nyan.still") }));
     const n = Math.ceil((width + LANE) / STEP);
     if (this.steps?.length !== n) this.steps = Array.from({ length: n }, (_, i) => "\u00a0".repeat(i + 1));
@@ -445,7 +478,7 @@ export default class Nyan extends View {
       cx.notify();
     };
     return div().id("sky").relative().size_full().overflow_hidden()
-      .on_mouse_down("right", () => openOverlay({ mod: "nyan", kind: "popup", at: "pointer", width: 220, height: 379, props: { menu: "sky", at: props()?.at } }))
+      .on_mouse_down("right", () => openOverlay({ mod: "nyan", kind: "popup", at: "pointer", ...SKY_MENU, props: { menu: "sky", at: props()?.at } }))
       .on_window_mouse_move((e, cx) => {
         const d = this.drag;
         if (!d) return;
@@ -474,12 +507,15 @@ export default class Nyan extends View {
           p.clock = { j: clamp(Math.round(size.width / z / STEP) - 1, 0, n - 1), at: Date.now() };
           cx.notify();
         })))
+      // the cats that stay put go first, so a crossing cat flies over them
+      .children(this.placed.filter((s) => !crosses(s)).map((s) => this.trail(s)).filter(Boolean))
+      .children(this.placed.filter((s) => !crosses(s)).map((s) => this.cat(s, t)))
       .children(portals ? this.placed.filter(crosses).flatMap((s) => this.portals(s)) : [])
       // with portals, a crossing cat is seen only between the two
       .child(div().absolute().left(edge).top(0).w(Math.max(0, width - 2 * edge)).h(height).overflow_hidden()
         .child(div().absolute().left(-edge).top(0).w(width).h(height).children(this.placed.filter(crosses).map((s) => this.crossing(s, t)))))
-      .children(this.placed.filter((s) => !crosses(s)).map((s) => this.trail(s)).filter(Boolean))
-      .children(this.placed.filter((s) => !crosses(s)).map((s) => this.cat(s, t)))
+      .when(this.more > 0, (el) => el.child(h_flex().absolute().right(6).bottom(6).h(16).px(6).rounded(8).items_center()
+        .bg(t.popover).border(1).border_color(t.border).text_size(10).text_color(t.foreground).child(`+${this.more} more`)))
       .children(this.alertFront(asking, t));
   }
 }

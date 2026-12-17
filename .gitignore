@@ -1,3 +1,4 @@
 # Written by Herdr itself
 *.d.ts
 jsconfig.json
+preview/

@@ -42,8 +42,8 @@ d = np.hypot(Xs - W // 2, Ys - (H + 4))
 sun = (d <= 24) & ~((Ys >= H - 9) & (Ys % 3 == 0))  # dark slits low on the disc, retro-sun style
 img[sun & (d > 20)] = hexc("#ffb347")
 img[sun & (d <= 20)] = hexc("#ffe27a")
-# Only the lower half, so the agents card (about half the sidebar) shows the sun without cropping it away.
-Image.fromarray(img[H // 2:]).resize((W * 2, H), Image.NEAREST).save("bg/sunset.png")
+# Only the glow: the sidebar's list pins it to its own bottom, over the stars.
+Image.fromarray(img[H - G:]).resize((W * 2, G * 2), Image.NEAREST).save("bg/sunset-foot.png")
 
 # 2. nebula: purple and teal clouds
 rng = np.random.default_rng(7)

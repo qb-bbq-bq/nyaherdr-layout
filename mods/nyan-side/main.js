@@ -1,7 +1,7 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
-import { AgentList, groupedBySpace } from "./agents.js";
+import { agents, checking, keys, layout, openOverlay, props, run, setAgentOrder, spaces, theme, updates, window } from "herdr";
+import { AgentList } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
@@ -14,9 +14,8 @@ export default class SheetSide extends View {
     const persist = !checking();
     if (this.part === "spaces") {
       this.spaces = new SpaceList(cx, persist);
+      this.agents = new AgentList(cx, persist); // listed under their spaces
       this.scroll = ScrollHandle.new();
-    } else if (this.part === "agents") {
-      this.agents = new AgentList(cx, persist);
     }
   }
 
@@ -53,12 +52,11 @@ export default class SheetSide extends View {
     return h_flex().size_full().pt(11).pl(10).pr(8).gap(3).items_center().child(this.search(t, mac, width)).child(toggle);
   }
 
-  // "Agents 12": the window has no status row to count them. Grouped by space, no
-  // "Needs you" group says how many need you, so the heading does.
-  agentsTitle(t) {
+  // "Spaces 12": the agent count, since the window has no status row to count them, and how many need you.
+  title(t) {
     const list = agents();
-    const needs = groupedBySpace() ? list.filter(a => a.status === "blocked").length : 0;
-    return h_flex().gap(6).items_center().child("Agents")
+    const needs = list.filter(a => a.status === "blocked").length;
+    return h_flex().gap(6).items_center().child("Spaces")
       .when(list.length > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(String(list.length))))
       .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
   }
@@ -102,7 +100,12 @@ export default class SheetSide extends View {
   spaceList(t, narrow, mac, width) {
     const searchRow = mac && !narrow && !window()?.fullscreen;
     const allSpaces = spaces();
-    const spaceRows = this.spaces.rows(t, narrow, allSpaces);
+    // One tree: each space's agents under its row. Folded to a rail it stays two short lists: the spaces' marks, then the agents.
+    const spaceRows = this.spaces.rows(t, narrow, allSpaces, narrow ? new Map() : this.agents.bySpace(t));
+    if (!narrow) setAgentOrder(this.spaces.agentOrder);
+    const railAgents = narrow ? this.agents.rail(t) : [];
+    // The stars end in a sunset: its picture is pinned to the bottom, behind the rows, while the stars are the block's background.
+    const sunsetW = width - 14, sunset = !narrow && findNode(layout(), "spaces")?.background?.image?.includes("stars");
     const active = allSpaces.find(s => s.active)?.id;
     if (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow) {
       this.revealed = active;
@@ -110,12 +113,13 @@ export default class SheetSide extends View {
       this.narrow = narrow;
       this.revealSpace();
     }
-    return v_flex().size_full().min_h(0).text_size(13)
+    return v_flex().relative().size_full().min_h(0).text_size(13)
+      .when(Boolean(sunset), el => el.child(image("mods/nyan/bg/sunset-foot.png").absolute().left(0).bottom(0).w(sunsetW).h(Math.round(sunsetW * 128 / 268)).rounded_b(7)))
       .on_window_mouse_move((e, cx) => {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
-      .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
+      .child(this.heading(t, narrow ? "" : this.title(t)).mt(1).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
         .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))
       .child(v_flex().id("sheet-spaces").flex_1().min_h(0).px(narrow ? 0 : 8)
@@ -126,21 +130,8 @@ export default class SheetSide extends View {
           cx.notify();
         })
         .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
-        .children(spaceRows));
-  }
-
-  agentList(t, narrow) {
-    const grouped = groupedBySpace();
-    const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
-      `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
-      () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
-    return v_flex().size_full().min_h(0).text_size(13)
-      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(sort)))
-      .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
-        .tooltip("Older versions and agents inside tmux may not report it.")
-        .child("Agents show up here once they report their status.")))
-      .child(v_flex().id("sheet-agents").flex_1().min_h(0).px(narrow ? 0 : 8)
-        .overflow_y_scrollbar().mode("hover").children(this.agents.rows(t, narrow)))
+        .children(spaceRows)
+        .when(railAgents.length > 0, el => el.child(div().h(8).flex_none()).children(railAgents)))
       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
           .on_click(toggleSidebar).child("»"))));
@@ -157,7 +148,6 @@ export default class SheetSide extends View {
     switch (this.part) {
       case "top": return this.top(t, narrow, window()?.platform === "macos", width);
       case "foot": return this.footer(t, narrow);
-      case "agents": return this.agents ? this.agentList(t, narrow) : div().size_full();
       default: return this.spaces ? this.spaceList(t, narrow, window()?.platform === "macos", width) : div().size_full();
     }
   }

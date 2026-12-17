@@ -1,6 +1,6 @@
 # Herdr + Nyan
 
-Herdr's default window with a night sky in it. The spaces and agents lists sit on pixel-art skies, and a strip of sky under the terminal holds one Nyan Cat for each agent in the shown space. A working agent's cat flies across it with a waving trail, into an orange portal on the right and out of a blue one on the left. An idle agent's cat breathes slowly where it is, and one whose agent needs you hops, spins or turns the whole sky red. The same cat marks that agent's row in the sidebar.
+Herdr's default window with a night sky in it. The sidebar's one list, spaces with their agents under them, sits on a pixel-art sky, and a strip of sky under the terminal holds one Nyan Cat for each agent in the shown space. A working agent's cat flies across it with a waving trail, into an orange portal on the right and out of a blue one on the left. An idle agent's cat breathes slowly where it is, and one whose agent needs you hops, spins or turns the whole sky red. The same cat marks that agent's row in the sidebar.
 
 ![Herdr + Nyan](preview.png)
 
@@ -10,13 +10,14 @@ Herdr's default window with a night sky in it. The spaces and agents lists sit o
 
 Left to right:
 
-- **Sidebar, 268px** (resizes from 44 to 480). Top bar 46px, two list cards, footer 32px. The cards have a 1px `border` line, radius 8 and an 8px gap.
-  - **Spaces:** over `bg/stars.png`, a navy night with pixel stars.
-  - **Agents:** over `bg/sunset.png`, the same night ending in an orange striped sun at the bottom. Each agent is a 30px row, radius 7, filled with its cat's own page colour from nyan.cat (`#0f4d8f` for most). Text is `#101010` or `#ffffff`, whichever reads on that colour. The cat is at most 20px tall and 56px wide and replaces the program icon. The focused row has an `accent` outline.
+- **Sidebar, 268px** (resizes from 44 to 480). Top bar 46px, one list card, footer 32px. The card has a 1px `border` line and radius 8.
+  - **One tree** over `bg/stars.png`, a navy night with pixel stars; `bg/sunset-foot.png`, an orange striped sun, is pinned to the bottom of the list behind the rows. The heading counts the agents and how many need you.
+  - **Spaces:** 30px rows, radius 7, filled with the space's own colour: 22%, 36% under the pointer, 48% for the shown space (60% under the pointer). A `●` in the `blocked` or `done` colour when something in it needs you or has finished. An arrow at the right folds the space's agents and then shows their count.
+  - **Agents:** under their space, indented 16px, helpers under their agent. Each agent is a 30px row, radius 7, filled with its space's colour at 10% (20% under the pointer, 26% when focused). Pinned agents come first in their space, by name, with a 10px `accent` pin in the row's top left corner; there is no list by priority. The cat is at most 20px tall and 56px wide, sits in the middle of a slot as wide as the widest cat so every title starts at the same place, and replaces the program icon. The focused row has an `accent` outline.
 - **Work area.** Tab bar 46px, then a sheet with 11px corners holding the terminals and, on the right, a 368px Files / Changes panel (280 to 900).
 - **Cat sky, 140px**, under the terminals. Flat `#0a0f26`, 40 still stars of 1 to 2px, 12 plus-shaped 5px stars that twinkle, and the cats, 28px tall for a plain one (hats and balloons make some taller).
 
-The sky can sit in eight places: above or below the spaces list, the terminal, the Files panel, or the terminal and Files together. One shows at a time. As shipped it is below the terminal.
+The sky can sit in eight places: above or below the sidebar's list, the terminal, the Files panel, or the terminal and Files together. One shows at a time. As shipped it is below the terminal.
 
 ## How it behaves
 
@@ -25,7 +26,7 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 | working | crosses the sky to the right at 60 to 150px a second, bobbing 5px every 420ms, with a trail that waves in four pieces and fades away from the cat; comes back in on the left | cat bobs, spinner |
 | blocked | one of three alerts, below | solid `blocked` badge "Needs you" (`!` when sorted by priority) and a 2px outline pulsing every 2000ms |
 | done | breathes (2px every 2600ms), with a 46x15 pill "✓ Done" filled with the `done` colour beside it, pulsing every 1400ms | filled dot |
-| idle | breathes, no mark | hollow dot |
+| idle | breathes, no mark; drawn at 80% after 15 minutes idle and 60% after 30, full size again when it does anything | hollow dot |
 
 - **Alerts for a blocked agent** (`nyan.alert`):
   - *Bubble* (the default): hops 13px every 700ms with a white 84x23 bubble, "Needs you!" in `#c01f2e`. The bubble goes under the cat near the top of the sky.
@@ -38,7 +39,7 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 - **Click a cat:** focuses its agent. **Click a row:** focuses its pane.
 - **Drag a cat:** moves it; a flying one flies on from there. Dropped on another cat, it moves to the nearest free place.
 - **Right-click a cat:** "Roll a random cat" (never one another agent shows, while any is free), "Fly for 5 seconds", Speed (Random, −, +), or "Pick a cat" from a grid. Random rolls a speed at once and leaves later flights random; − and + go by 10 and are kept.
-- **Right-click the empty sky:** Position (eight small window icons), Height (Small 90, Medium 140, Large 220), Sky (Off, Stars, Nyan blue), Cats move (Off, On, Portals), Cats shown (This space, All spaces), When a cat needs you (Bubble, Spin, Alarm). This menu stays open so you can try things.
+- **Right-click the empty sky:** Position (eight small window icons), Height (Small 90, Medium 140, Large 220), Sky (Off, Stars, Nyan blue), Cats move (Off, On, Portals), Cats shown (This space, All spaces), Needs you (Bubble, Spin, Alarm), each on one line with its label. With All spaces, each cat carries its space's dot or letter, the shown space's cats have an outline and stepped glow in that space's colour (`cats/glow/*.svg`, drawn by `make_glow.py`), softer on an idle cat, and the others are at 35% unless they need you or have finished. This menu stays open so you can try things.
 - **Trails:** six stripes of 3px in the cat's own colours. `star`, `fiesta`, `dub` and `pirate` use a picture. `balloon` and `sad` have none.
 - **Moves:** all native. Bob, hop, breathe, trail, twinkle and pulses are `.loop()`; the crossing, the portals and the spin are `.frames()`. No timer draws frames.
 
@@ -52,9 +53,8 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
       sidebar-top      nyan-side {part: top}
       sidebar-lists (column)
         nyan-spaces-top       nyan {at: spaces-top}      hidden
-        spaces                nyan-side {part: spaces}
+        spaces                nyan-side {part: spaces}   spaces with their agents
         nyan-spaces-bottom    nyan {at: spaces-bottom}   hidden
-        agents                nyan-side {part: agents}
       sidebar-footer   nyan-side {part: foot}
     work (column)
       tabs                    sheet-tabs
@@ -92,14 +92,14 @@ The sky can sit in eight places: above or below the spaces list, the terminal, t
 - `fit: "cover"` stretches a tall picture in a short, wide block and its dither shows as dots. That is why the cat sky is a flat colour with stars drawn by the mod.
 - In a mod, build `layout.set` from `layout()`, not from the layout file, or the person's open panels and sizes are reset.
 - `nyan-side` is frozen at `sheet-side` 0.1.21. On another version, if the sidebar misbehaves, clone the current one (`herdr-app do mod.clone '{"name":"sheet-side","as":"nyan-side"}'`) and redo the changes listed above.
-- Agents beyond the number of 124x40 cells in the sky are not drawn. Make the sky taller.
+- Agents beyond the number of 124x40 cells in the sky are not drawn; a "+n more" pill in the corner counts them. The shown space's agents keep their cells first, then ones that need you or have finished. Make the sky taller.
 - Cats and places of closed agents stay in `nyan.cats`; nothing clears them.
 
 ## Done when
 
 - `herdr-app check` passes for `mods/nyan` and `mods/nyan-side`, and `herdr-app status` lists no errors with the layout showing.
 - One cat shows for each agent in the shown space, and it is the same cat as in that agent's row.
-- A working agent's cat crosses the sky with its trail (if it has one), leaves on the right and comes back on the left; an idle one breathes in place.
+- A working agent's cat crosses the sky with its trail (if it has one), leaves on the right and comes back on the left; an idle one breathes in place and gets smaller after 15 and 30 minutes. A crossing cat passes over the cats that stay put.
 - It starts from its spot, carries on from where it is dropped, and stays where it is when its agent stops.
 - With Portals on, the orange one opens only as a cat arrives and the blue one only as it comes out.
 - Each of the three alerts shows for a blocked agent, and a click on the cat, the bubble or the bar focuses it.
